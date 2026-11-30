@@ -72,7 +72,7 @@ namespace RTSPtoWebRTC.Server.Controllers
             {
                 return Ok(await _webRTCServer.GetOfferAsync(
                     id,
-                    camera.Url,
+                    camera.GetStreams(),
                     camera.UserName,
                     camera.Password,
                     camera.StartPort,
@@ -112,6 +112,12 @@ namespace RTSPtoWebRTC.Server.Controllers
                 // the camera did not set up a session in time
                 _logger.LogWarning(ex.Message);
                 return StatusCode(504, ex.Message);
+            }
+            catch (System.ArgumentException ex) when (ex.ParamName == "streams")
+            {
+                // of the configuration of the camera: a stream of no URL, or of several, one of no bitrate
+                _logger.LogError($"Camera {name}: {ex.Message}");
+                return StatusCode(500, $"Camera {name} is not configured correctly.");
             }
         }
 
