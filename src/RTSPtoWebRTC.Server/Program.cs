@@ -21,7 +21,9 @@
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -99,5 +101,26 @@ app.UseStaticFiles();
 
 app.MapControllers();
 app.MapFallbackToFile("/index.html");
+
+// the controller's endpoint called once it starts, in the process - of no authentication to pass: the first request's JIT
+//  and MVC set up, 0.7 s, not of the first viewer's
+app.Lifetime.ApplicationStarted.Register(() => _ = System.Threading.Tasks.Task.Run(async () =>
+{
+    try
+    {
+        var endpoint = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .First(e => e.RoutePattern.RawText?.EndsWith("getcameras", StringComparison.OrdinalIgnoreCase) == true);
+        using var scope = app.Services.CreateScope();
+        var context = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+        context.Request.Method = "GET";
+        context.Response.Body = System.IO.Stream.Null;
+        context.SetEndpoint(endpoint);
+        await endpoint.RequestDelegate!(context);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogDebug($"Warming up failed: {ex.Message}");
+    }
+}));
 
 app.Run();
