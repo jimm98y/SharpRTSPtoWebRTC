@@ -7,12 +7,3 @@ SharpRTSPtoWebRTC.WebRTCProxy.ServerBusyException
 SharpRTSPtoWebRTC.WebRTCProxy.ServerBusyException.ServerBusyException() -> void
 SharpRTSPtoWebRTC.WebRTCProxy.TooManyPendingException
 SharpRTSPtoWebRTC.WebRTCProxy.TooManyPendingException.TooManyPendingException(int max) -> void
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.Bitrate.get -> long
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.Bitrate.set -> void
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.ProxyStream() -> void
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.ProxyStream(string url, long bitrate) -> void
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.Url.get -> string
-SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream.Url.set -> void
-SharpRTSPtoWebRTC.WebRTCProxy.WebRtcViewer.Id.get -> string
-SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.GetOfferAsync(string id, System.Collections.Generic.IReadOnlyList<SharpRTSPtoWebRTC.WebRTCProxy.ProxyStream> streams, string userName, string password, int startPort, int endPort, SharpRTSPClient.RTPTransport transport, int rtspStartPort, int rtspEndPort, string user, System.Net.IPAddress client) -> System.Threading.Tasks.Task<SharpRTSPtoWebRTC.WebRTCProxy.SessionDescriptionInit>

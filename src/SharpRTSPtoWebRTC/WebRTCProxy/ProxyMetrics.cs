@@ -45,8 +45,6 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         private static readonly Counter<long> AudioSent = Meter.CreateCounter<long>("webrtc.audio.packets", "{packet}", "Packets of audio sent to the viewers");
         private static readonly Counter<long> AudioRefused = Meter.CreateCounter<long>("webrtc.audio.refused", "{packet}", "Packets of audio a viewer's connection did not send");
         private static readonly Counter<long> AudioDropped = Meter.CreateCounter<long>("audio.frames.dropped", "{frame}", "AAC frames dropped, of the transcoding behind");
-        private static readonly Counter<long> SwitchedUp = Meter.CreateCounter<long>("webrtc.switches.up", "{switch}", "Viewers of a camera of several streams switched to a better one");
-        private static readonly Counter<long> SwitchedDown = Meter.CreateCounter<long>("webrtc.switches.down", "{switch}", "Viewers of a camera of several streams switched to a lesser one");
 
         // the viewers of the service last made; of a snapshot of their stats of each collection, not of each gauge
         private static ConcurrentDictionary<string, WebRtcViewer> _viewers;
@@ -123,8 +121,6 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         public static void Sent(bool video, bool sent) => (video ? (sent ? VideoSent : VideoRefused) : (sent ? AudioSent : AudioRefused)).Add(1);
 
         public static void Dropped() => AudioDropped.Add(1);
-
-        public static void Switched(bool up) => (up ? SwitchedUp : SwitchedDown).Add(1);
 #else
         public static void Observe(ConcurrentDictionary<string, WebRtcViewer> viewers) { }
 
@@ -133,8 +129,6 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         public static void Sent(bool video, bool sent) { }
 
         public static void Dropped() { }
-
-        public static void Switched(bool up) { }
 #endif
     }
 }

@@ -46,29 +46,6 @@ There is a sample ASP.NET Core app that demonstrates the functionality on multip
   ]
 ```
 
-#### Cameras of several streams
-Most IP cameras serve the same scene as several RTSP streams - a main stream and one or two sub streams of lower resolution and bitrate. List them under `Streams`, each with its `Bitrate`: what it needs of a viewer's connection, in kbit/s (what the camera is set to send for it, its highest of a variable bitrate, its audio included). Each viewer is then sent the best stream its connection takes:
-```json
-"Cameras": [
-    {
-      "Name": "entrance",
-      "UserName": "MyUserName",
-      "Password": "MyPassword",
-      "Streams": [
-        { "Url": "rtsp://camera/Streaming/Channels/101", "Bitrate": 4000 },
-        { "Url": "rtsp://camera/Streaming/Channels/102", "Bitrate": 600 }
-      ]
-    }
-  ]
-```
-- A viewer starts on the best stream (or, if that one cannot be set up, the best one below it that can). Its bandwidth estimate starts as covering that stream, and falls only when its connection shows it does not take it: a queue building up, or packets lost.
-- When the estimate falls below what the viewer's stream needs, it moves down to the best stream the estimate takes.
-- A viewer that moved down is probed for the stream above 20 s later. The probe tops what it sends up to 1.3 times that stream's bitrate for a second, with copies of recent packets the browser drops. If the connection takes it, the viewer moves back up. If not, it is probed again later, each failed probe doubling the wait up to 160 s.
-- A switch happens at the next key frame of the stream it goes to, so it waits up to one GOP of that stream. Keep the cameras' key frame interval short (1-2 s) for quick switches.
-- A stream is pulled from the camera only while some viewer is sent it or is about to be.
-- All streams of a camera must use the same video codec (any H264 profile will do) and the same audio codec. A stream of another codec is never switched to.
-- Bandwidth estimation (transport-wide congestion control) is negotiated only for cameras of several streams. For a camera of one stream nothing could adapt, so it is left out, saving each viewer 20 feedback packets a second.
-
 ### Minimal example
 Start with the standard "React and ASP.NET Core" project template. In `Program.cs`, add the following piece of code to register the `RTSPtoWebRTCProxyService`:
 ```cs
