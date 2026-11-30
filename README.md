@@ -57,59 +57,25 @@ Then (optionally) add the configuration of streams from `appsettings.json`:
 builder.Services.Configure<List<CameraConfiguration>>(builder.Configuration.GetSection("Cameras"));
 ```
 
-Implement a minimal WebRTC signalling controller, for instance:
+The viewers connect over WHEP: map an endpoint of SharpWHIP of SharpWebRTC to the service, as the sample's `src/RTSPtoWebRTC.Server/Controllers/WhepController.cs` does. Its `WhepEndpoint` handles the HTTP - the offer POSTed as `application/sdp` to `api/whep/{camera}`, its candidates PATCHed as `application/trickle-ice-sdpfrag`, its end DELETEd - and its handler calls the service:
 ```cs
-[ApiController]
-[Route("api/[controller]")]
-public class WebRTCController : ControllerBase
-{
-    private readonly IList<CameraConfiguration> _cameras;
-    private readonly RTSPtoWebRTCProxyService _webRTCServer;
+// of the POST: the viewer's offer answered, and the session's URL of its token
+var answer = await _webRTCServer.GetAnswerAsync(id, offer, camera.Url, camera.UserName, camera.Password, camera.StartPort, camera.EndPort,
+    camera.Transport, camera.RtspStartPort, camera.RtspEndPort, User?.Identity?.Name, HttpContext.Connection.RemoteIpAddress);
+return new HttpSignalingSession { Location = $"sessions/{id}/{answer.Token}", Answer = answer.Sdp };
 
-    public WebRTCController(IOptions<List<CameraConfiguration>> cameras, RTSPtoWebRTCProxyService webRTCServer)
-    {
-        _cameras = cameras.Value;
-        _webRTCServer = webRTCServer;
-    }
+// of a PATCH: its candidates, or of new ICE credentials, an ICE restart
+_webRTCServer.AddIceCandidates(id, token, User?.Identity?.Name, fragment.Ufrag, fragment.Candidates);
+var restarted = await _webRTCServer.RestartIceAsync(id, token, User?.Identity?.Name, fragment);
 
-    [HttpGet]
-    [Route("getcameras")]
-    public IActionResult GetCameras()
-    {
-        return Ok(_cameras.Select(x => x.Name).ToList());
-    }
-
-    [HttpGet]
-    [Route("getoffer")]
-    public async Task<IActionResult> GetOffer(string id, string name)
-    {
-        return Ok(await _webRTCServer.GetOfferAsync(id, camera.Url, camera.UserName, camera.Password, camera.StartPort, camera.EndPort, user: User?.Identity?.Name));
-    }
-
-    [HttpPost]
-    [Route("setanswer")]
-    public IActionResult SetAnswer(string id, [FromBody] SessionDescriptionInit answer)
-    {
-        _webRTCServer.SetAnswer(id, Request.Headers[SessionToken.Header], User?.Identity?.Name, answer);
-        return Ok();
-    }
-
-    [HttpPost]
-    [Route("addicecandidate")]
-    public IActionResult AddIceCandidate(string id, [FromBody] IceCandidateInit iceCandidate)
-    {
-        _webRTCServer.AddIceCandidate(id, Request.Headers[SessionToken.Header], User?.Identity?.Name, iceCandidate);
-        return Ok();
-    }
-}
+// of the DELETE
+_webRTCServer.Close(id, token, User?.Identity?.Name);
 ```
 
-Finally, for the WebRTC viewer you can refer to `src/rtsptowebrtc.client/src/CameraViewer.jsx`.
+Finally, for the WebRTC viewer you can refer to `src/rtsptowebrtc.client/src/CameraViewer.jsx`; any WHEP player plays the cameras too.
 
 ### WHEP
-The sample's page plays each camera over WHEP, of SharpWHIP of SharpWebRTC (`Controllers/WhepController.cs`): the browser POSTs its offer as `application/sdp` to `api/whep/{camera}`, and of the 201, has the answer and the session's `Location`, to which it PATCHes its ICE candidates and which it DELETEs as it goes. Any WHEP player plays the cameras the same way. The service answers the viewer's offer of `GetAnswerAsync`, of the same limits as `GetOfferAsync`. The session's URL holds its token, so it is the session's alone. Of a connection that drops, the page restarts ICE of its session - a PATCH of its new ICE credentials, of `If-Match: *` - and the stream comes back of a new path, of the same session; of a restart that fails, it starts a new session. The API of `getoffer`, `setanswer` and `addicecandidate` - the server's offer, of `GetOfferAsync`, `SetAnswer` and `AddIceCandidate` of the minimal example above - is obsolete, and still served for clients of it, such as SharpMediaPlayer.
-
-Each offer carries a `token`, a secret the server makes for the session: the answer and the ICE candidates of the session are taken only with it in the `X-Session-Token` header, and - of a server of authentication - only of the user who asked for the offer. Anything else is answered 404, as an unknown session is, so neither a guessed id nor another user's session can be taken over.
+The browser POSTs its offer as `application/sdp` to `api/whep/{camera}`, and of the 201, has the answer and the session's `Location`, to which it PATCHes its ICE candidates and which it DELETEs as it goes. The session's URL holds its token, a secret the server makes for the session: its candidates, ICE restarts and end are taken only of it, and - of a server of authentication - only of the user who made the session. Anything else is answered 404, as an unknown session is, so neither a guessed URL nor another user's session can be taken over. Of a connection that drops, the page restarts ICE of its session - a PATCH of its new ICE credentials, of `If-Match: *` - and the stream comes back of a new path, of the same session; of a restart that fails, it starts a new session.
 
 ### Authentication
 The page and the API take HTTP Basic authentication of the users of `BasicAuthentication` in `appsettings.json`. Each user's password is best kept as a hash, which the server makes:
@@ -137,7 +103,7 @@ A STUN or TURN server that does not answer delays each viewer's offer by up to i
 
 To host this project on a public IP address without using a TURN server, you will have to configure port ranges (`StartPort`, `EndPort`) for each camera in `appsettings.json`. Then you have to configure port forwarding of all the ports in the configured port ranges to this server + port forwarding for the web application. Each viewer takes one UDP port of the range for each local address of the server, so make the range large enough for the viewers you expect. 
 When the server is behind a NAT that maps each of its ports to the same port of a public address - a cloud VM, for instance - configure that address with `PublicIPv4` and `PublicIPv6` in `appsettings.json`: it is offered as an ICE candidate of each of the server's ports.
-The signalling API has no authentication of its own, so put it behind your own (a reverse proxy, for instance) when it is reachable from the Internet. `MaxViewers` in `appsettings.json` (100 by default) caps the viewers at once: each holds ports, a DTLS key and the camera's bitrate of upload, and more are answered 503. Of those, `MaxPendingViewers` (32) may be being set up at once - from the offer until connected, or until it fails or times out: a viewer that does not answer its offer within `AnswerTimeoutSeconds` (20, of the offer made) is closed - and a viewer more waits `PendingWaitSeconds` (10) for a place, else is answered 503 with `Retry-After`; of one client's address, at most `MaxPendingViewersPerAddress` (8), and more are answered 429 at once. A burst of viewers is so set up a few dozen at a time, and one client cannot take every place. `OpusComplexity` (9, of 0 to 10) is that of the Opus the AAC is transcoded to: of less, less of a processor of each stream, and less of its sound. `TransportFeedback` (false) turns transport-wide congestion control (TWCC) on: the camera's stream is forwarded as it is, so nothing adapts to the bandwidth estimate it gives, and off it saves each viewer 20 feedback packets a second and 4 bytes of each packet. Behind a reverse proxy, the address is that of `X-Forwarded-For` of a proxy on the loopback; of a proxy elsewhere, add it to the `ForwardedHeadersOptions` of `Program.cs`, or every client is of the proxy's address and shares one limit.
+Without users in `BasicAuthentication`, the WHEP API is open: put it behind authentication of your own (a reverse proxy, for instance) when it is reachable from the Internet. `MaxViewers` in `appsettings.json` (100 by default) caps the viewers at once: each holds ports, a DTLS key and the camera's bitrate of upload, and more are answered 503. Of those, `MaxPendingViewers` (32) may be being set up at once - from the offer until connected, or until it fails or times out: a viewer that does not connect within 30 s is closed - and a viewer more waits `PendingWaitSeconds` (10) for a place, else is answered 503 with `Retry-After`; of one client's address, at most `MaxPendingViewersPerAddress` (8), and more are answered 429 at once. A burst of viewers is so set up a few dozen at a time, and one client cannot take every place. `OpusComplexity` (9, of 0 to 10) is that of the Opus the AAC is transcoded to: of less, less of a processor of each stream, and less of its sound. `TransportFeedback` (false) turns transport-wide congestion control (TWCC) on: the camera's stream is forwarded as it is, so nothing adapts to the bandwidth estimate it gives, and off it saves each viewer 20 feedback packets a second and 4 bytes of each packet. Behind a reverse proxy, the address is that of `X-Forwarded-For` of a proxy on the loopback; of a proxy elsewhere, add it to the `ForwardedHeadersOptions` of `Program.cs`, or every client is of the proxy's address and shares one limit.
 
 ### Metrics
 Of .NET 10 and later, the proxy keeps the metrics of the meter `SharpRTSPtoWebRTC`, which `dotnet-counters monitor -n RTSPtoWebRTC.Server --counters SharpRTSPtoWebRTC` shows, as OpenTelemetry can export them: the packets of video and audio of the cameras (`rtsp.video.packets`, `rtsp.audio.packets`), those sent to the viewers and those their connections did not send (`webrtc.video.packets`, `webrtc.video.refused`, of audio the same), the AAC frames dropped of the transcoding behind, and of the viewers connected their number, the estimates of their paths and their round trips (the median and the tenth worst) and the packets of video their pacers hold. Of a camera's packets times its viewers against those sent, what was lost on the way is the server's.

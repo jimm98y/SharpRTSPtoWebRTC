@@ -54,7 +54,8 @@ namespace SharpRTSPtoWebRTC.Tests
                 var service = new RTSPtoWebRTCProxyService(NullLoggerFactory.Instance, config);
                 string url = $"rtsp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/stream";
                 IPAddress a = IPAddress.Parse("192.0.2.1"), b = IPAddress.Parse("192.0.2.2");
-                Task<SessionDescriptionInit> Offer(string id, IPAddress client) => service.GetOfferAsync(id, url, null, null, 0, 0, RTPTransport.TCP, 0, 0, null, client);
+                // the camera is set up before the offer is read: of any offer, the admission and the camera's timeout
+                Task<SessionDescriptionInit> Offer(string id, IPAddress client) => service.GetAnswerAsync(id, "v=0", url, null, null, 0, 0, RTPTransport.TCP, 0, 0, null, client);
 
                 var first = Offer("first", a);
                 await Assert.ThrowsExactlyAsync<TooManyPendingException>(() => Offer("again", a), "of the same address, at once");

@@ -45,7 +45,7 @@ namespace SharpRTSPtoWebRTC.Tests
             {
                 var service = new RTSPtoWebRTCProxyService(NullLoggerFactory.Instance, new ConfigurationBuilder().Build());
                 var watch = Stopwatch.StartNew();
-                await Assert.ThrowsExactlyAsync<TimeoutException>(() => service.GetOfferAsync("a", $"rtsp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/stream"));
+                await Assert.ThrowsExactlyAsync<TimeoutException>(() => service.GetAnswerAsync("a", "v=0", $"rtsp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/stream", null, null, 0, 0, SharpRTSPClient.RTPTransport.TCP, 0, 0, null, null));
                 Assert.IsTrue(watch.Elapsed < TimeSpan.FromSeconds(10), $"of the timeout, not of the reconnects: {watch.Elapsed}");
             }
             finally
