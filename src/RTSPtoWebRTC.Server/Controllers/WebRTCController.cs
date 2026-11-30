@@ -57,6 +57,7 @@ namespace RTSPtoWebRTC.Server.Controllers
 
         [HttpGet]
         [Route("getoffer")]
+        [System.Obsolete("Use WHEP instead: api/whep/{camera} (WhepController).")]
         public async Task<IActionResult> GetOffer(string id, string name)
         {
             _logger.LogDebug($"WebRTCController GetOffer {id}.");
@@ -117,6 +118,7 @@ namespace RTSPtoWebRTC.Server.Controllers
 
         [HttpPost]
         [Route("setanswer")]
+        [System.Obsolete("Use WHEP instead: api/whep/{camera} (WhepController).")]
         public IActionResult SetAnswer(string id, [FromBody] SessionDescriptionInit answer)
         {
             _logger.LogDebug($"SetAnswer {id} {answer?.Type} {answer?.Sdp}.");
@@ -147,6 +149,7 @@ namespace RTSPtoWebRTC.Server.Controllers
 
         [HttpPost]
         [Route("addicecandidate")]
+        [System.Obsolete("Use WHEP instead: api/whep/{camera} (WhepController).")]
         public IActionResult AddIceCandidate(string id, [FromBody] IceCandidateInit iceCandidate)
         {
             _logger.LogDebug($"SetIceCandidate {id} {iceCandidate?.Candidate}.");

@@ -15,6 +15,8 @@
 		<!-- Built from the SharpRealTimeStreaming checkout next to this one until a SharpRTSPClient with the codec configurations is published. -->
 		<ProjectReference Include="..\..\..\SharpRealTimeStreaming\src\SharpRTSPClient\SharpRTSPClient.csproj" />
 		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWebRTC\SharpWebRTC.csproj" />
+		<!-- WHEP's fragments of trickle ICE, of its candidates and ICE restarts -->
+		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWHIP\SharpWHIP.csproj" />
 		<!-- Built from the concentus checkout next to this one (features/zero-allocations) until a Concentus that allocates nothing per frame is published. -->
 		<ProjectReference Include="..\..\..\concentus\CSharp\Concentus\Concentus.csproj" />
 		<!-- Built from the SharpJaad checkout next to this one until a SharpJaad.AAC of its SIMD is published. -->

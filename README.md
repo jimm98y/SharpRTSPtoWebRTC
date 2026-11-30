@@ -106,6 +106,9 @@ public class WebRTCController : ControllerBase
 
 Finally, for the WebRTC viewer you can refer to `src/rtsptowebrtc.client/src/CameraViewer.jsx`.
 
+### WHEP
+The sample's page plays each camera over WHEP, of SharpWHIP of SharpWebRTC (`Controllers/WhepController.cs`): the browser POSTs its offer as `application/sdp` to `api/whep/{camera}`, and of the 201, has the answer and the session's `Location`, to which it PATCHes its ICE candidates and which it DELETEs as it goes. Any WHEP player plays the cameras the same way. The service answers the viewer's offer of `GetAnswerAsync`, of the same limits as `GetOfferAsync`. The session's URL holds its token, so it is the session's alone. Of a connection that drops, the page restarts ICE of its session - a PATCH of its new ICE credentials, of `If-Match: *` - and the stream comes back of a new path, of the same session; of a restart that fails, it starts a new session. The API of `getoffer`, `setanswer` and `addicecandidate` - the server's offer, of `GetOfferAsync`, `SetAnswer` and `AddIceCandidate` of the minimal example above - is obsolete, and still served for clients of it, such as SharpMediaPlayer.
+
 Each offer carries a `token`, a secret the server makes for the session: the answer and the ICE candidates of the session are taken only with it in the `X-Session-Token` header, and - of a server of authentication - only of the user who asked for the offer. Anything else is answered 404, as an unknown session is, so neither a guessed id nor another user's session can be taken over.
 
 ### Authentication
@@ -124,7 +127,14 @@ dotnet RTSPtoWebRTC.Server.dll hash-password "the password"
 The browser asks for the user and password once, as the page loads. A .NET client gives them in the URL of the API, `https://viewer:password@host/api/webrtc`, which `WebRtcSource` of SharpMediaPlayer sends as the Authorization header. Of no users, the API is open, and the server says so as it starts. Basic authentication sends the password readable by anyone on the path over plain HTTP: use HTTPS beyond the loopback.
 
 ### Hosting on a public IP address
-It is recommended to use a TURN server such as https://github.com/coturn/coturn when hosting this project on the Internet. 
+It is recommended to use a TURN server such as https://github.com/coturn/coturn when hosting this project on the Internet. The server's own STUN and TURN servers go in `appsettings.json`, and `IceTcp` adds ICE candidates of TCP (RFC 6544) for viewers that UDP does not reach:
+```json
+"StunServers": [ "stun:stun.example.com:3478" ],
+"TurnServers": [ { "Uri": "turn:turn.example.com:3478?transport=udp", "Username": "user", "Password": "password" } ],
+"IceTcp": true
+```
+A STUN or TURN server that does not answer delays each viewer's offer by up to its timeout (1.5 s of STUN, 5 s of TURN).
+
 To host this project on a public IP address without using a TURN server, you will have to configure port ranges (`StartPort`, `EndPort`) for each camera in `appsettings.json`. Then you have to configure port forwarding of all the ports in the configured port ranges to this server + port forwarding for the web application. Each viewer takes one UDP port of the range for each local address of the server, so make the range large enough for the viewers you expect. 
 When the server is behind a NAT that maps each of its ports to the same port of a public address - a cloud VM, for instance - configure that address with `PublicIPv4` and `PublicIPv6` in `appsettings.json`: it is offered as an ICE candidate of each of the server's ports.
 The signalling API has no authentication of its own, so put it behind your own (a reverse proxy, for instance) when it is reachable from the Internet. `MaxViewers` in `appsettings.json` (100 by default) caps the viewers at once: each holds ports, a DTLS key and the camera's bitrate of upload, and more are answered 503. Of those, `MaxPendingViewers` (32) may be being set up at once - from the offer until connected, or until it fails or times out: a viewer that does not answer its offer within `AnswerTimeoutSeconds` (20, of the offer made) is closed - and a viewer more waits `PendingWaitSeconds` (10) for a place, else is answered 503 with `Retry-After`; of one client's address, at most `MaxPendingViewersPerAddress` (8), and more are answered 429 at once. A burst of viewers is so set up a few dozen at a time, and one client cannot take every place. `OpusComplexity` (9, of 0 to 10) is that of the Opus the AAC is transcoded to: of less, less of a processor of each stream, and less of its sound. `TransportFeedback` (false) turns transport-wide congestion control (TWCC) on: the camera's stream is forwarded as it is, so nothing adapts to the bandwidth estimate it gives, and off it saves each viewer 20 feedback packets a second and 4 bytes of each packet. Behind a reverse proxy, the address is that of `X-Forwarded-For` of a proxy on the loopback; of a proxy elsewhere, add it to the `ForwardedHeadersOptions` of `Program.cs`, or every client is of the proxy's address and shares one limit.

@@ -3,6 +3,10 @@ SharpRTSPtoWebRTC.WebRTCProxy.WebRtcViewer.SendVideo(System.ReadOnlySpan<byte> p
 *REMOVED*SharpRTSPtoWebRTC.WebRTCProxy.WebRtcViewer.SendAudio(System.ReadOnlySpan<byte> payload, uint timestamp, bool marker, int payloadType) -> void
 SharpRTSPtoWebRTC.WebRTCProxy.WebRtcViewer.SendAudio(System.ReadOnlySpan<byte> payload, uint timestamp, bool marker) -> void
 SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.GetOfferAsync(string id, string url, string userName, string password, int startPort, int endPort, SharpRTSPClient.RTPTransport transport, int rtspStartPort, int rtspEndPort, string user, System.Net.IPAddress client) -> System.Threading.Tasks.Task<SharpRTSPtoWebRTC.WebRTCProxy.SessionDescriptionInit>
+SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.GetAnswerAsync(string id, string offer, string url, string userName, string password, int startPort, int endPort, SharpRTSPClient.RTPTransport transport, int rtspStartPort, int rtspEndPort, string user, System.Net.IPAddress client) -> System.Threading.Tasks.Task<SharpRTSPtoWebRTC.WebRTCProxy.SessionDescriptionInit>
+SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.AddIceCandidates(string id, string token, string user, string ufrag, System.Collections.Generic.IEnumerable<string> candidates) -> bool
+SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.Close(string id, string token, string user) -> bool
+SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.RestartIceAsync(string id, string token, string user, SharpWHIP.TrickleIceFragment fragment) -> System.Threading.Tasks.Task<SharpWHIP.TrickleIceFragment>
 SharpRTSPtoWebRTC.WebRTCProxy.ServerBusyException
 SharpRTSPtoWebRTC.WebRTCProxy.ServerBusyException.ServerBusyException() -> void
 SharpRTSPtoWebRTC.WebRTCProxy.TooManyPendingException

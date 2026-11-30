@@ -26,9 +26,11 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using SharpRTSPClient;
+using SharpWHIP;
 using Microsoft.Extensions.Configuration;
 using System.Net;
 using System.Threading;
@@ -72,6 +74,15 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         private const string CONFIG_KEY_PUBLIC_IPV6 = "PublicIPv6";
         private readonly IPAddress _publicIPv4;
         private readonly IPAddress _publicIPv6;
+
+        // "StunServers" ("stun:host:port"), "TurnServers" (Uri "turn:host:port?transport=udp", Username, Password) and "IceTcp":
+        //  of the viewers' connections, server reflexive and relayed candidates, and candidates of TCP of a viewer UDP does not reach
+        private const string CONFIG_KEY_STUN_SERVERS = "StunServers";
+        private const string CONFIG_KEY_TURN_SERVERS = "TurnServers";
+        private const string CONFIG_KEY_ICE_TCP = "IceTcp";
+        private readonly List<string> _stunServers;
+        private readonly List<IceTurnServer> _turnServers;
+        private readonly bool _iceTcp;
 
         // the certificate of DTLS of every viewer's connection, a new one a day before it expires: of one each, every viewer
         //  paid the generation of a key
@@ -161,6 +172,12 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             _transportFeedback = bool.TryParse(config[CONFIG_KEY_TRANSPORT_FEEDBACK], out bool tf) && tf;
             _opusComplexity = int.TryParse(config[CONFIG_KEY_OPUS_COMPLEXITY], out int oc) && oc >= 0 && oc <= 10 ? oc : Codecs.OpusAudioEncoder.DEFAULT_COMPLEXITY;
 
+            _stunServers = config.GetSection(CONFIG_KEY_STUN_SERVERS).GetChildren().Select(s => s.Value).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+            _turnServers = config.GetSection(CONFIG_KEY_TURN_SERVERS).GetChildren()
+                .Select(s => new IceTurnServer { Uri = s["Uri"], Username = s["Username"], Password = s["Password"] })
+                .Where(s => !string.IsNullOrWhiteSpace(s.Uri)).ToList();
+            _iceTcp = bool.TryParse(config[CONFIG_KEY_ICE_TCP], out bool it) && it;
+
             if (IPAddress.TryParse(config[CONFIG_KEY_PUBLIC_IPV4], out _publicIPv4))
             {
                 _logger.LogInformation($"Public IPv4 address set to {_publicIPv4}.");
@@ -172,6 +189,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             }
         }
 
+        [Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
         public Task<SessionDescriptionInit> GetOfferAsync(
             string id,
             string url,
@@ -192,8 +210,54 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         /// at once (<see cref="TooManyPendingException"/>); of null, of no limit of its own. Of all, at most "MaxPendingViewers":
         /// one more waits "PendingWaitSeconds" for a place, else <see cref="ServerBusyException"/>.
         /// </summary>
-        public async Task<SessionDescriptionInit> GetOfferAsync(
+        [Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
+        public Task<SessionDescriptionInit> GetOfferAsync(
             string id,
+            string url,
+            string userName,
+            string password,
+            int startPort,
+            int endPort,
+            RTPTransport transport,
+            int rtspStartPort,
+            int rtspEndPort,
+            string user,
+            IPAddress client)
+        {
+            return NegotiateAsync(id, null, url, userName, password, startPort, endPort, transport, rtspStartPort, rtspEndPort, user, client);
+        }
+
+        /// <summary>
+        /// Of WHEP: the viewer's offer answered, as <see cref="GetOfferAsync(string, string, string, string, int, int, RTPTransport, int, int, string, IPAddress)"/>
+        /// offers - of the same limits - its answer of the camera's video and sound and of its candidates, and the session's
+        /// token. Its candidates trickled later are of <see cref="AddIceCandidates"/>, and its end of <see cref="Close"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Of an offer that is not SDP, or of none of the camera's media it plays.</exception>
+        public Task<SessionDescriptionInit> GetAnswerAsync(
+            string id,
+            string offer,
+            string url,
+            string userName,
+            string password,
+            int startPort,
+            int endPort,
+            RTPTransport transport,
+            int rtspStartPort,
+            int rtspEndPort,
+            string user,
+            IPAddress client)
+        {
+            if (string.IsNullOrWhiteSpace(offer))
+            {
+                throw new ArgumentException("The offer is empty.", nameof(offer));
+            }
+            return NegotiateAsync(id, offer, url, userName, password, startPort, endPort, transport, rtspStartPort, rtspEndPort, user, client);
+        }
+
+        // of no offer of the viewer's, an offer to it; else the answer to its offer
+        private async Task<SessionDescriptionInit> NegotiateAsync(
+            string id,
+            string remoteOffer,
             string url,
             string userName,
             string password,
@@ -242,7 +306,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             var slot = new PendingSlot { Client = client };
             try
             {
-                return await GetAdmittedOfferAsync(id, url, userName, password, startPort, endPort, transport, rtspStartPort, rtspEndPort, user, slot);
+                return await GetAdmittedAsync(id, remoteOffer, url, userName, password, startPort, endPort, transport, rtspStartPort, rtspEndPort, user, slot);
             }
             catch
             {
@@ -273,8 +337,8 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             ReleaseAddress(slot.Client);
         }
 
-        private async Task<SessionDescriptionInit> GetAdmittedOfferAsync(
-            string id, string url, string userName, string password, int startPort, int endPort, RTPTransport transport,
+        private async Task<SessionDescriptionInit> GetAdmittedAsync(
+            string id, string remoteOffer, string url, string userName, string password, int startPort, int endPort, RTPTransport transport,
             int rtspStartPort, int rtspEndPort, string user, PendingSlot slot)
         {
             // session must be created in advance in order to know which codec to use
@@ -299,6 +363,10 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             {
                 ice.PublicAddresses.Add(_publicIPv6);
             }
+
+            ice.StunServers.AddRange(_stunServers);
+            ice.TurnServers.AddRange(_turnServers);
+            ice.IncludeTcp = _iceTcp;
 
             var peerConnection = new PeerConnection(new PeerConnectionOptions
             {
@@ -357,7 +425,14 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             string offer;
             try
             {
-                offer = await peerConnection.CreateOfferAsync();
+                offer = remoteOffer == null ? await peerConnection.CreateOfferAsync() : await peerConnection.CreateAnswerAsync(remoteOffer);
+            }
+            catch (Exception ex) when (remoteOffer != null && (ex is ArgumentException || ex is NotSupportedException || ex is FormatException))
+            {
+                // of the viewer's offer: not SDP, or of nothing of the camera's it plays
+                proxy.RemovePeerConnection(id, viewer);
+                peerConnection.Close();
+                throw new ArgumentException(ex.Message, nameof(remoteOffer), ex);
             }
             catch
             {
@@ -366,7 +441,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 throw;
             }
 
-            // of a range of ports all taken - the camera's StartPort to EndPort - no candidate: an offer of none never connects
+            // of a range of ports all taken - the camera's StartPort to EndPort - no candidate: a description of none never connects
             if (!offer.Contains("a=candidate:"))
             {
                 proxy.RemovePeerConnection(id, viewer);
@@ -383,7 +458,23 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
 
             ScheduleHandshakeTimeout(id, url, viewer);
 
-            return new SessionDescriptionInit { Type = "offer", Sdp = offer, Token = viewer.Token };
+            if (remoteOffer != null)
+            {
+                WarnRejected(id, viewer);
+            }
+            return new SessionDescriptionInit { Type = remoteOffer == null ? "offer" : "answer", Sdp = offer, Token = viewer.Token };
+        }
+
+        // of the camera's video or sound, what the viewer cannot play
+        private void WarnRejected(string id, WebRtcViewer viewer)
+        {
+            foreach (var track in new[] { viewer.Video, viewer.Audio })
+            {
+                if (track != null && track.IsRejected)
+                {
+                    _logger.LogWarning($"The viewer {SanitizeForLog(id)} refuses the {track.Kind} of {track.Formats[0].Name}: it cannot play it.");
+                }
+            }
         }
 
         /// <summary>
@@ -674,6 +765,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         /// answering after its connection was cleaned up, which is a 404 and not a server fault.
         /// </summary>
         /// <exception cref="ArgumentException">Of an answer that is not one to this offer: it is closed.</exception>
+        [Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
         public bool SetAnswer(string id, string token, string user, SessionDescriptionInit description)
         {
             // of the session's token and user alone: of anyone else - who guessed its id - as of no session at all, so that
@@ -700,19 +792,14 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 throw new ArgumentException(ex.Message, nameof(description), ex);
             }
 
-            foreach (var track in new[] { viewer.Video, viewer.Audio })
-            {
-                if (track != null && track.IsRejected)
-                {
-                    _logger.LogWarning($"The viewer {SanitizeForLog(id)} refuses the {track.Kind} of {track.Formats[0].Name}: it cannot play it.");
-                }
-            }
+            WarnRejected(id, viewer);
             return true;
         }
 
         /// <summary>
         /// Adds a remote ICE candidate. False where no session has that id.
         /// </summary>
+        [Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
         public bool AddIceCandidate(string id, string token, string user, IceCandidateInit iceCandidate)
         {
             if (!_peerConnections.TryGetValue(id, out var viewer) || !viewer.IsOwnedBy(token, user))
@@ -725,6 +812,88 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             {
                 _logger.LogWarning($"Error adding remote ICE candidate {SanitizeForLog(iceCandidate.Candidate)}.");
             }
+            return true;
+        }
+
+        /// <summary>
+        /// Of WHEP: the candidates a viewer trickles, of the ICE credentials of its offer. False where no session has that id.
+        /// </summary>
+        /// <exception cref="NotSupportedException">Of other credentials than its offer's: of before an ICE restart, or of one, which is <see cref="RestartIceAsync"/>.</exception>
+        public bool AddIceCandidates(string id, string token, string user, string ufrag, IEnumerable<string> candidates)
+        {
+            if (!_peerConnections.TryGetValue(id, out var viewer) || !viewer.IsOwnedBy(token, user))
+            {
+                return false;
+            }
+
+            var remote = viewer.Connection.RemoteDescription;
+            var media = remote?.Media.FirstOrDefault(m => m.Port != 0);
+            if (ufrag != null && media != null && !string.Equals(ufrag, remote.GetAttribute(media, "ice-ufrag"), StringComparison.Ordinal))
+            {
+                throw new NotSupportedException("The candidates are not of the ICE credentials of the session's offer.");
+            }
+
+            foreach (string candidate in candidates ?? Enumerable.Empty<string>())
+            {
+                _logger.LogDebug($"ICE Candidate: {candidate}");
+                if (!viewer.Connection.AddRemoteCandidate(candidate))
+                {
+                    _logger.LogWarning($"Error adding remote ICE candidate {SanitizeForLog(candidate)}.");
+                }
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Of WHEP: an ICE restart of a viewer, of the fragment of its new ICE credentials: its previous offer of them
+        /// (<see cref="TrickleIceFragment.ApplyTo"/>) answered, of the agent's new credentials, of which the fragment returned
+        /// - the session's new credentials and candidates. Its DTLS association and the camera's stream are kept; the
+        /// fragment's candidates are <see cref="AddIceCandidates"/>'s after it. Null where no session has that id.
+        /// </summary>
+        /// <exception cref="ArgumentException">Of no credentials, or of an offer of them the connection does not take.</exception>
+        public async Task<TrickleIceFragment> RestartIceAsync(string id, string token, string user, TrickleIceFragment fragment)
+        {
+            if (fragment == null)
+            {
+                throw new ArgumentNullException(nameof(fragment));
+            }
+            if (string.IsNullOrEmpty(fragment.Ufrag) || string.IsNullOrEmpty(fragment.Password))
+            {
+                throw new ArgumentException("An ICE restart is of new ICE credentials: a=ice-ufrag and a=ice-pwd.", nameof(fragment));
+            }
+            if (!_peerConnections.TryGetValue(id, out var viewer) || !viewer.IsOwnedBy(token, user))
+            {
+                return null;
+            }
+
+            var remote = viewer.Connection.RemoteDescription ?? throw new ArgumentException("The session has no offer to restart ICE of.", nameof(fragment));
+            string answer;
+            try
+            {
+                answer = await viewer.Connection.CreateAnswerAsync(fragment.ApplyTo(remote.ToString()));
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is InvalidOperationException || ex is FormatException)
+            {
+                _logger.LogWarning($"The ICE restart of {SanitizeForLog(id)} is refused: {ex.Message}");
+                throw new ArgumentException(ex.Message, nameof(fragment), ex);
+            }
+            _logger.LogDebug($"ICE restart of {SanitizeForLog(id)}.");
+            return TrickleIceFragment.Parse(answer);
+        }
+
+        /// <summary>
+        /// Of WHEP: ends a viewer's session, and of the camera's last viewer, stops pulling its stream. False where no session
+        /// has that id.
+        /// </summary>
+        public bool Close(string id, string token, string user)
+        {
+            if (!_peerConnections.TryGetValue(id, out var viewer) || !viewer.IsOwnedBy(token, user))
+            {
+                return false;
+            }
+
+            // of its state turned Closed, the rest of it - the camera's last viewer, its RTSP session stopped
+            viewer.Connection.Close();
             return true;
         }
     }

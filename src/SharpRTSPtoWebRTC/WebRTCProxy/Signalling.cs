@@ -44,6 +44,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
     /// </summary>
     public static class SessionToken
     {
+        [System.Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
         public const string Header = "X-Session-Token";
 
         public static string Create()
@@ -72,6 +73,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
     /// A candidate the browser trickles, as its RTCIceCandidateInit has it: "candidate:..." of its "a=candidate" line, and the
     /// media description it is of - one transport for all of them, as BUNDLE has it.
     /// </summary>
+    [System.Obsolete("Use WHEP instead, of which the viewer offers and the server answers: GetAnswerAsync, AddIceCandidates and Close.")]
     public sealed class IceCandidateInit
     {
         public string Candidate { get; set; }
