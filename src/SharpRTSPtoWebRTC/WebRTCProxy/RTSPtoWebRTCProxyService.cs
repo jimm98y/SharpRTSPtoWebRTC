@@ -104,6 +104,11 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         // of the Opus the AAC is transcoded to, 0 to 10 - "OpusComplexity": of less, less of a processor and of its sound
         private const string CONFIG_KEY_OPUS_COMPLEXITY = "OpusComplexity";
         private readonly int _opusComplexity;
+        // "TransportFeedback": whether the viewers' connections negotiate transport-wide congestion control. Off by default:
+        //  a camera's stream is forwarded as it is, so nothing adapts to the estimate it gives, and of each viewer it costs 20
+        //  feedback packets a second and 4 bytes of each packet sent
+        private const string CONFIG_KEY_TRANSPORT_FEEDBACK = "TransportFeedback";
+        private readonly bool _transportFeedback;
 
         /// <summary>
         /// How long a camera may take to set up its first session: of a camera that refuses, its reconnects of up to 30 s each
@@ -153,6 +158,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             _maxPendingPerAddress = int.TryParse(config[CONFIG_KEY_MAX_PENDING_PER_ADDRESS], out int mpa) && mpa > 0 ? mpa : DEFAULT_MAX_PENDING_PER_ADDRESS;
             _pendingWait = TimeSpan.FromSeconds(double.TryParse(config[CONFIG_KEY_PENDING_WAIT], NumberStyles.Float, CultureInfo.InvariantCulture, out double pw) && pw >= 0 ? pw : DEFAULT_PENDING_WAIT_SECONDS);
             _answerTimeout = TimeSpan.FromSeconds(double.TryParse(config[CONFIG_KEY_ANSWER_TIMEOUT], NumberStyles.Float, CultureInfo.InvariantCulture, out double at) && at > 0 ? at : DEFAULT_ANSWER_TIMEOUT_SECONDS);
+            _transportFeedback = bool.TryParse(config[CONFIG_KEY_TRANSPORT_FEEDBACK], out bool tf) && tf;
             _opusComplexity = int.TryParse(config[CONFIG_KEY_OPUS_COMPLEXITY], out int oc) && oc >= 0 && oc <= 10 ? oc : Codecs.OpusAudioEncoder.DEFAULT_COMPLEXITY;
 
             if (IPAddress.TryParse(config[CONFIG_KEY_PUBLIC_IPV4], out _publicIPv4))
@@ -300,6 +306,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 Ice = ice,
                 // the camera's bitrate is its own: an estimate below it would only hold the video back, not make it less
                 PaceAtSourceRate = true,
+                TransportFeedback = _transportFeedback,
                 // of trace logging alone: the connection and its ICE agent make no message of none
                 Trace = _logger.IsEnabled(LogLevel.Trace) ? (Action<string>)(message => _logger.LogTrace($"WebRTC {SanitizeForLog(id)}: {message}")) : null,
             });
