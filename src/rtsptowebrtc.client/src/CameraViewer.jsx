@@ -44,8 +44,52 @@ function restartedAnswer(answer, fragment) {
     return lines.join('\r\n') + '\r\n';
 }
 
-// The camera's stream of WHEP: its offer POSTed to api/whep/{camera}, the answer and the session's URL of the 201, the
-//  candidates PATCHed to the session's URL, and the session DELETEd as the viewer goes.
+// The ICE servers of Link headers (RFC 9725 4.6) - fetch joins several of them of ", " - of rel="ice-server" alone, as
+//  RTCPeerConnection takes them: "<turn:host:3478?transport=udp>; rel="ice-server"; username="u"; credential="p"".
+function iceServersOfLinks(header) {
+    const servers = [];
+    if (!header) return servers;
+    // the links, at the commas outside "<...>" and quotes
+    const links = [];
+    let start = 0, quoted = false, inUri = false;
+    for (let i = 0; i < header.length; i++) {
+        const c = header[i];
+        if (quoted) {
+            if (c === '\\') i++;
+            else if (c === '"') quoted = false;
+        }
+        else if (inUri) {
+            if (c === '>') inUri = false;
+        }
+        else if (c === '"') quoted = true;
+        else if (c === '<') inUri = true;
+        else if (c === ',') {
+            links.push(header.substring(start, i));
+            start = i + 1;
+        }
+    }
+    links.push(header.substring(start));
+    for (const link of links) {
+        const match = link.match(/<([^>]*)>([\s\S]*)/);
+        if (!match) continue;
+        const parameters = {};
+        for (const [, key, raw] of match[2].matchAll(/;\s*([^=;\s]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)/g)) {
+            let value = raw.trim();
+            if (value.startsWith('"')) value = value.slice(1, -1).replace(/\\(.)/g, '$1');
+            parameters[key.toLowerCase()] = value;
+        }
+        if (parameters.rel?.toLowerCase() !== 'ice-server') continue;
+        const server = { urls: match[1].trim() };
+        if (parameters.username !== undefined) server.username = parameters.username;
+        if (parameters.credential !== undefined) server.credential = parameters.credential;
+        servers.push(server);
+    }
+    return servers;
+}
+
+// The camera's stream of WHEP: the ICE servers of the endpoint's OPTIONS - the gateway's TURN server, of credentials of
+//  their own - its offer POSTed to api/whep/{camera}, the answer and the session's URL of the 201, the candidates PATCHed
+//  to the session's URL, and the session DELETEd as the viewer goes. Of "?relay=1", of the TURN server's relay alone.
 function CameraViewer({ name }) {
     const videoElement = useRef(null);
     const rtcConnectionRef = useRef(null);
@@ -183,6 +227,20 @@ function CameraViewer({ name }) {
 
         (async () => {
             try {
+                // the ICE servers before the offer, whose candidates are gathered of them; of none told of, or of an
+                //  OPTIONS that failed, of the host's candidates alone as before
+                const relayOnly = new URLSearchParams(window.location.search).get('relay') === '1';
+                try {
+                    const options = await fetch(`api/whep/${encodeURIComponent(name)}`, { method: 'OPTIONS' });
+                    const iceServers = iceServersOfLinks(options.headers.get('Link'));
+                    if (iceServers.length > 0 || relayOnly) {
+                        rtcConnection.setConfiguration({ ...rtcConnection.getConfiguration(), iceServers, iceTransportPolicy: relayOnly ? 'relay' : 'all' });
+                    }
+                } catch (err) {
+                    console.warn(`Camera ${name}: no ICE servers of the endpoint`, err);
+                }
+                if (closed) return;
+
                 const offer = await rtcConnection.createOffer();
                 await rtcConnection.setLocalDescription(offer);
                 if (closed) return;

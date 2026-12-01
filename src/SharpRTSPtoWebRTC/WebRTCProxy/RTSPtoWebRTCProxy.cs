@@ -24,6 +24,7 @@ using SharpJaad.AAC;
 using SharpWebRTC;
 using SharpWebRTC.SDP;
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -722,7 +723,12 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
 
         // The frames waiting for transcoding, drained in order by one of the transcoders' threads at a time:
         //  a stream has no thread of its own, so 200 streams are not 200 threads.
-        private readonly ConcurrentQueue<(byte[][] Frames, uint RtpTimestamp)> _audioQueue = new ConcurrentQueue<(byte[][], uint)>();
+        //  Of each RTP packet, its frames in one buffer of the pool, each after its length of 2 bytes, returned once transcoded:
+        //  of 1000 streams, not 50,000 arrays a second.
+        //  A pool of their own, of buckets under a lock: rented of the RTSP read loops and returned of the transcoders' threads,
+        //  the shared pool's of each thread and core missed, and allocated.
+        private static readonly ArrayPool<byte> AudioBuffers = ArrayPool<byte>.Create(1 << 17, 1024);
+        private readonly ConcurrentQueue<(byte[] Frames, int Length, uint RtpTimestamp)> _audioQueue = new ConcurrentQueue<(byte[], int, uint)>();
         private int _audioQueued = 0;      // the queue's count
         private int _audioDraining = 0;    // 1 while a thread drains the queue
         private readonly Transcoders _transcoder = Transcoders.Next();
@@ -772,12 +778,6 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             if (!(_audioStream is AACStreamConfigurationData))
                 return;
 
-            // Copy the AAC frames out of the payload processor's pooled buffers (they are returned to the
-            //  pool as soon as this handler returns) and hand them to the worker thread for transcoding.
-            byte[][] frames = e.Data.Select(f => f.ToArray()).ToArray();
-            if (frames.Length == 0)
-                return;
-
             if (_audioStopped)
                 return;
 
@@ -795,9 +795,61 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 return;
             }
 
-            _audioQueue.Enqueue((frames, e.RtpTimestamp));
+            // Copy the AAC frames out of the payload processor's pooled buffers (they are returned to the
+            //  pool as soon as this handler returns) and hand them to the worker thread for transcoding.
+            byte[] frames = Pack(e.Data, out int length);
+            if (length == 0)
+            {
+                Interlocked.Decrement(ref _audioQueued);
+                if (frames != null)
+                    AudioBuffers.Return(frames);
+                return;
+            }
+
+            _audioQueue.Enqueue((frames, length, e.RtpTimestamp));
             if (Interlocked.CompareExchange(ref _audioDraining, 1, 0) == 0)
                 _transcoder.Add(this);
+        }
+
+        // the frames of one buffer of the pool, each after its length (little endian, of 2 bytes); null of none. Of the list the
+        //  RTSP client gives, indexed: of no enumerator of each packet
+        internal static byte[] Pack(IEnumerable<ReadOnlyMemory<byte>> data, out int length)
+        {
+            length = 0;
+            if (data is IReadOnlyList<ReadOnlyMemory<byte>> list)
+            {
+                int total = 0;
+                for (int i = 0; i < list.Count; i++)
+                    total += list[i].Length > 0 && list[i].Length <= ushort.MaxValue ? 2 + list[i].Length : 0;
+                if (total == 0)
+                    return null;
+                byte[] packed = AudioBuffers.Rent(total);
+                for (int i = 0; i < list.Count; i++)
+                    Append(packed, ref length, list[i].Span);
+                return packed;
+            }
+            else
+            {
+                int total = 0;
+                foreach (var frame in data)
+                    total += frame.Length > 0 && frame.Length <= ushort.MaxValue ? 2 + frame.Length : 0;
+                if (total == 0)
+                    return null;
+                byte[] packed = AudioBuffers.Rent(total);
+                foreach (var frame in data)
+                    Append(packed, ref length, frame.Span);
+                return packed;
+            }
+        }
+
+        private static void Append(byte[] packed, ref int length, ReadOnlySpan<byte> frame)
+        {
+            if (frame.Length == 0 || frame.Length > ushort.MaxValue)
+                return;
+            packed[length] = (byte)frame.Length;
+            packed[length + 1] = (byte)(frame.Length >> 8);
+            frame.CopyTo(packed.AsSpan(length + 2));
+            length += 2 + frame.Length;
         }
 
         private void DrainAudioQueue()
@@ -809,12 +861,16 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                     Interlocked.Decrement(ref _audioQueued);
                     try
                     {
-                        TranscodeAndSend(item.Frames, item.RtpTimestamp);
+                        TranscodeAndSend(item.Frames, item.Length, item.RtpTimestamp);
                     }
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "AAC to Opus transcoding stopped unexpectedly.");
                         _audioStopped = true;
+                    }
+                    finally
+                    {
+                        AudioBuffers.Return(item.Frames);
                     }
                 }
 
@@ -827,7 +883,8 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             }
         }
 
-        private void TranscodeAndSend(byte[][] aacFrames, uint sourceRtpTimestamp)
+        // aacFrames: of Pack, its frames each after its length, of length bytes
+        private void TranscodeAndSend(byte[] aacFrames, int length, uint sourceRtpTimestamp)
         {
             var aacConfiguration = _audioStream as AACStreamConfigurationData;
 
@@ -876,15 +933,19 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             _opusTimeline.Align(scaledTimestamp - (uint)(BufferedSamples / Math.Max(1, _decodedChannels)));
 
             // single RTP can contain multiple AAC frames
-            foreach (var aacFrame in aacFrames)
+            for (int at = 0; at + 2 <= length;)
             {
+                int frameLength = aacFrames[at] | aacFrames[at + 1] << 8;
+                int frameAt = at + 2;
+                at = frameAt + frameLength;
+
                 SampleBuffer buffer = _sampleBuffer;
 
                 // make sure the result is encoded as Little Endian
                 buffer.SetBigEndian(false);
 
-                // decode AAC to PCM using a port of the JAAD AAC Decoder
-                _aacDecoder.DecodeFrame(aacFrame, buffer);
+                // decode AAC to PCM using a port of the JAAD AAC Decoder, of the frame where it is in the buffer
+                _aacDecoder.DecodeFrame(aacFrames, frameAt, frameLength, buffer);
 
                 // Configure the resampler/encoder from the ACTUAL decoded format rather than from the SDP
                 //  config. The JAAD decoder always emits interleaved stereo (it up-mixes mono to 2 channels),
