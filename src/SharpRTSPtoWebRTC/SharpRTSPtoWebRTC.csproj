@@ -10,6 +10,10 @@
 	<ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
 		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
 	</ItemGroup>
+	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'net481'">
+		<!-- the metrics' Meter, of .NET's own of the others -->
+		<PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.15" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<!-- Built from the SharpRealTimeStreaming checkout next to this one until a SharpRTSPClient with the codec configurations is published. -->

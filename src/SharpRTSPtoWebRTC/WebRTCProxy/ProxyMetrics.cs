@@ -22,21 +22,18 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-#if NET
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
-#endif
 
 namespace SharpRTSPtoWebRTC.WebRTCProxy
 {
     /// <summary>
-    /// The proxy's metrics, of the meter "SharpRTSPtoWebRTC" (of .NET 10 and later; of the others, none): what came of the
+    /// The proxy's metrics, of the meter "SharpRTSPtoWebRTC": what came of the
     /// cameras, what went to the viewers and what was refused, and of the viewers connected, their estimates, round trips and
     /// pacers - of where a stream's packets were lost, of a server of many viewers (dotnet-counters, or OpenTelemetry).
     /// </summary>
     internal static class ProxyMetrics
     {
-#if NET
         private static readonly Meter Meter = new Meter("SharpRTSPtoWebRTC");
         private static readonly Counter<long> VideoReceived = Meter.CreateCounter<long>("rtsp.video.packets", "{packet}", "RTP packets of video of the cameras");
         private static readonly Counter<long> AudioReceived = Meter.CreateCounter<long>("rtsp.audio.packets", "{packet}", "RTP packets of audio of the cameras");
@@ -121,14 +118,5 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         public static void Sent(bool video, bool sent) => (video ? (sent ? VideoSent : VideoRefused) : (sent ? AudioSent : AudioRefused)).Add(1);
 
         public static void Dropped() => AudioDropped.Add(1);
-#else
-        public static void Observe(ConcurrentDictionary<string, WebRtcViewer> viewers) { }
-
-        public static void Received(bool video) { }
-
-        public static void Sent(bool video, bool sent) { }
-
-        public static void Dropped() { }
-#endif
     }
 }
