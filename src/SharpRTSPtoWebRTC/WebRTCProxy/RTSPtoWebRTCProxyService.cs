@@ -84,6 +84,11 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         private readonly List<IceTurnServer> _turnServers;
         private readonly bool _iceTcp;
 
+        // "UdpPort": of a port, the viewers' host candidates of UDP all of it - one socket of each local address, shared, of
+        //  one port to open or forward rather than a range; of 0, each viewer of a socket of its own, of "StartPort" to "EndPort"
+        private const string CONFIG_KEY_UDP_PORT = "UdpPort";
+        private readonly IceUdpMux _udpMux;
+
         // the certificate of DTLS of every viewer's connection, a new one a day before it expires: of one each, every viewer
         //  paid the generation of a key
         private PeerConnectionCertificate _certificate;
@@ -170,6 +175,11 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 .Select(s => new IceTurnServer { Uri = s["Uri"], Username = s["Username"], Password = s["Password"] })
                 .Where(s => !string.IsNullOrWhiteSpace(s.Uri)).ToList();
             _iceTcp = bool.TryParse(config[CONFIG_KEY_ICE_TCP], out bool it) && it;
+            if (int.TryParse(config[CONFIG_KEY_UDP_PORT], out int udpPort) && udpPort > 0 && udpPort <= IPEndPoint.MaxPort)
+            {
+                _udpMux = new IceUdpMux(udpPort);
+                _logger.LogInformation($"The viewers' ICE of UDP of the one port {udpPort}.");
+            }
 
             if (IPAddress.TryParse(config[CONFIG_KEY_PUBLIC_IPV4], out _publicIPv4))
             {
@@ -302,8 +312,8 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             RTSPtoWebRTCProxy proxy = await GetOrCreateClientAsync(_loggerFactory, url, userName, password, transport, rtspStartPort, rtspEndPort);
 
             // One socket of each local address, each of a port of the range: rtcp-mux leaves no RTCP port to keep even.
-            var ice = new IceAgentOptions();
-            if (startPort > 0 && endPort > startPort && endPort <= IPEndPoint.MaxPort)
+            var ice = new IceAgentOptions { UdpMux = _udpMux };
+            if (_udpMux == null && startPort > 0 && endPort > startPort && endPort <= IPEndPoint.MaxPort)
             {
                 _logger.LogDebug($"The peer connection for {Redact(url)} takes its ports from {startPort} to {endPort}.");
                 ice.PortMin = startPort;
