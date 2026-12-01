@@ -253,7 +253,11 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 // the relayed addresses the viewers are told of - of no socket - of the host's address, or its public one
                 AdvertisedRelayAddress = _publicIPv4,
                 LocalPeer = _udpMux,
-                MaxAllocations = _maxViewers,
+                // of a viewer, an allocation of each URI of the server it is told of: of UDP, TCP and TLS, three
+                MaxAllocations = _maxViewers * 3,
+                // of credentials of each response, the quota of each user holds no client back: of one address, a share alone
+                //  of "MaxAllocationsPerAddress" set; of none, no limit
+                MaxAllocationsPerAddress = int.TryParse(turn["MaxAllocationsPerAddress"], out int perAddress) && perAddress > 0 ? perAddress : int.MaxValue,
             };
             if (tlsPort > 0)
             {
