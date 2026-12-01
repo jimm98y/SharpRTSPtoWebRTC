@@ -46,8 +46,6 @@ namespace RTSPtoWebRTC.Server.Controllers
         // the largest offer or fragment read: SharpWebRTC parses no SDP of more
         private const int MaxBody = SharpWebRTC.SDP.SessionDescription.MaxLength;
 
-        private static readonly WhepEndpoint Endpoint = new WhepEndpoint();
-
         private readonly ILogger<WhepController> _logger;
         private readonly IList<CameraConfiguration> _cameras;
         private readonly RTSPtoWebRTCProxyService _webRTCServer;
@@ -98,7 +96,10 @@ namespace RTSPtoWebRTC.Server.Controllers
                 body = text.ToString();
             }
 
-            var result = await Endpoint.HandleAsync(new HttpSignalingRequest
+            // of the gateway's TURN server, its credentials made of each response that tells of it - of the endpoint's OPTIONS,
+            //  before the viewer gathers, and of its 201 - of the name the viewer asked of
+            var endpoint = new WhepEndpoint { TurnServersOf = () => _webRTCServer.TurnServersFor(Request.Host.Host) };
+            var result = await endpoint.HandleAsync(new HttpSignalingRequest
             {
                 Method = Request.Method,
                 ContentType = Request.ContentType,

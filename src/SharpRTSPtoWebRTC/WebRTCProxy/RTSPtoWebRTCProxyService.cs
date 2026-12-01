@@ -33,7 +33,11 @@ using SharpRTSPClient;
 using SharpWHIP;
 using Microsoft.Extensions.Configuration;
 using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using SharpSTUN;
+using SharpTURN;
 
 namespace SharpRTSPtoWebRTC.WebRTCProxy
 {
@@ -88,6 +92,22 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         //  one port to open or forward rather than a range; of 0, each viewer of a socket of its own, of "StartPort" to "EndPort"
         private const string CONFIG_KEY_UDP_PORT = "UdpPort";
         private readonly IceUdpMux _udpMux;
+
+        // "Turn": a TURN server of the gateway's own, for the viewers no host candidate of the gateway's reaches - of UDP
+        //  blocked, of a symmetric NAT, of TLS alone let through - told of to them in the Link headers of WHEP, of
+        //  credentials made of each response, good for "CredentialLifetimeSeconds". Its relays of the mux of "UdpPort" alone,
+        //  in-process: a viewer's data handed to its agent, and the agent's to the viewer's TURN connection, of no relay
+        //  socket and no datagram over the loopback - and so of no open relay either. "Port" of UDP and TCP, "TlsPort" of
+        //  TLS - of 443, through proxies of TLS alone - of the certificate of "CertificatePath" and "CertificatePassword";
+        //  "Host" the name the viewers reach it of, of none the one they asked WHEP of; "Secret" of the credentials, of none
+        //  one of its own of each start.
+        private const string CONFIG_KEY_TURN = "Turn";
+        private readonly TurnServer _turn;
+        private readonly string _turnSecret;
+        private readonly string _turnHost;
+        private readonly int _turnPort;
+        private readonly int _turnTlsPort;
+        private readonly TimeSpan _turnLifetime;
 
         // the certificate of DTLS of every viewer's connection, a new one a day before it expires: of one each, every viewer
         //  paid the generation of a key
@@ -190,6 +210,105 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             {
                 _logger.LogInformation($"Public IPv6 address set to {_publicIPv6}.");
             }
+
+            var turn = config.GetSection(CONFIG_KEY_TURN);
+            if (bool.TryParse(turn["Enabled"], out bool turnEnabled) && turnEnabled)
+            {
+                if (_udpMux == null)
+                {
+                    _logger.LogError($"The gateway's TURN server relays to the viewers of \"{CONFIG_KEY_UDP_PORT}\" alone: of none, it is off.");
+                }
+                else
+                {
+                    _turnPort = int.TryParse(turn["Port"], out int tp) && tp > 0 && tp <= IPEndPoint.MaxPort ? tp : 3478;
+                    _turnLifetime = TimeSpan.FromSeconds(double.TryParse(turn["CredentialLifetimeSeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out double tl) && tl > 0 ? tl : 3600);
+                    _turnHost = string.IsNullOrWhiteSpace(turn["Host"]) ? null : turn["Host"].Trim();
+                    _turnSecret = string.IsNullOrEmpty(turn["Secret"]) ? NewSecret() : turn["Secret"];
+                    _turn = StartTurn(turn, out _turnTlsPort);
+                }
+            }
+        }
+
+        private static string NewSecret()
+        {
+            byte[] secret = new byte[32];
+            using (var random = RandomNumberGenerator.Create())
+                random.GetBytes(secret);
+            return Convert.ToBase64String(secret);
+        }
+
+        // of a TLS port of no certificate, of UDP and TCP alone: tlsPort 0
+        private TurnServer StartTurn(IConfigurationSection turn, out int tlsPort)
+        {
+            tlsPort = int.TryParse(turn["TlsPort"], out int ttp) && ttp > 0 && ttp <= IPEndPoint.MaxPort ? ttp : 0;
+            var options = new TurnServerOptions
+            {
+                Stun = new StunServerOptions
+                {
+                    Realm = string.IsNullOrWhiteSpace(turn["Realm"]) ? "rtsptowebrtc" : turn["Realm"],
+                    FindPassword = TurnRestCredentials.FindPassword(_turnSecret),
+                    AuthenticateBinding = false,
+                    Software = "RTSPtoWebRTC",
+                },
+                // the relayed addresses the viewers are told of - of no socket - of the host's address, or its public one
+                AdvertisedRelayAddress = _publicIPv4,
+                LocalPeer = _udpMux,
+                MaxAllocations = _maxViewers,
+            };
+            if (tlsPort > 0)
+            {
+                string path = turn["CertificatePath"];
+                if (string.IsNullOrWhiteSpace(path))
+                {
+                    _logger.LogError($"The gateway's TURN server of TLS on {tlsPort} takes \"CertificatePath\": of none, of UDP and TCP alone.");
+                    tlsPort = 0;
+                }
+                else
+                {
+#if NET9_0_OR_GREATER
+                    options.Stun.Certificate = X509CertificateLoader.LoadPkcs12FromFile(path, turn["CertificatePassword"]);
+#else
+                    options.Stun.Certificate = new X509Certificate2(path, turn["CertificatePassword"]);
+#endif
+                }
+            }
+
+            var server = new TurnServer(options);
+            try
+            {
+                server.ListenUdp(new IPEndPoint(IPAddress.Any, _turnPort));
+                server.ListenTcp(new IPEndPoint(IPAddress.Any, _turnPort));
+                if (tlsPort > 0)
+                    server.ListenTls(new IPEndPoint(IPAddress.Any, tlsPort));
+            }
+            catch
+            {
+                server.Dispose();
+                throw;
+            }
+            _logger.LogInformation($"TURN server of UDP and TCP on {_turnPort}{(tlsPort > 0 ? $", of TLS on {tlsPort}" : "")}, relaying in-process to the viewers of the port {_udpMux.Port}.");
+            return server;
+        }
+
+        /// <summary>
+        /// Of the gateway's TURN server ("Turn"), its URIs and credentials of their own, good for "CredentialLifetimeSeconds",
+        /// to tell a viewer of: of UDP, TCP and - of a certificate - TLS, of "Host", else of <paramref name="host"/>, the name
+        /// the viewer asked of. Of no TURN server, none.
+        /// </summary>
+        public IReadOnlyList<IceTurnServer> TurnServersFor(string host)
+        {
+            host = _turnHost ?? host;
+            if (_turn == null || string.IsNullOrWhiteSpace(host))
+                return Array.Empty<IceTurnServer>();
+            string username = TurnRestCredentials.Create(_turnSecret, _turnLifetime, out string password);
+            var servers = new List<IceTurnServer>
+            {
+                new IceTurnServer { Uri = $"turn:{host}:{_turnPort}?transport=udp", Username = username, Password = password },
+                new IceTurnServer { Uri = $"turn:{host}:{_turnPort}?transport=tcp", Username = username, Password = password },
+            };
+            if (_turnTlsPort > 0)
+                servers.Add(new IceTurnServer { Uri = $"turns:{host}:{_turnTlsPort}?transport=tcp", Username = username, Password = password });
+            return servers;
         }
 
         /// <summary>
@@ -729,7 +848,9 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 _logger.LogDebug($"ICE Candidate: {candidate}");
                 if (!viewer.Connection.AddRemoteCandidate(candidate))
                 {
-                    _logger.LogWarning($"Error adding remote ICE candidate {SanitizeForLog(candidate)}.");
+                    // of one ICE does not use - of TCP of no "IceTcp", of an address no check goes to, of more than it takes - as
+                    //  a browser trickles: no error of the gateway's
+                    _logger.LogDebug($"Remote ICE candidate not used: {SanitizeForLog(candidate)}.");
                 }
             }
             return true;

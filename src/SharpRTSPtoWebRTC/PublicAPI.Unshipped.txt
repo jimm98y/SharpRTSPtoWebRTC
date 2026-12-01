@@ -24,3 +24,4 @@ SharpRTSPtoWebRTC.WebRTCProxy.TooManyPendingException.TooManyPendingException(in
 *REMOVED*SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.GetOfferAsync(string id, string url, string userName = null, string password = null, int startPort = 0, int endPort = 0, SharpRTSPClient.RTPTransport transport = SharpRTSPClient.RTPTransport.TCP, int rtspStartPort = 0, int rtspEndPort = 0, string user = null) -> System.Threading.Tasks.Task<SharpRTSPtoWebRTC.WebRTCProxy.SessionDescriptionInit>
 *REMOVED*SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.SetAnswer(string id, string token, string user, SharpRTSPtoWebRTC.WebRTCProxy.SessionDescriptionInit description) -> bool
 *REMOVED*const SharpRTSPtoWebRTC.WebRTCProxy.SessionToken.Header = "X-Session-Token" -> string
+SharpRTSPtoWebRTC.WebRTCProxy.RTSPtoWebRTCProxyService.TurnServersFor(string host) -> System.Collections.Generic.IReadOnlyList<SharpICE.IceTurnServer>
