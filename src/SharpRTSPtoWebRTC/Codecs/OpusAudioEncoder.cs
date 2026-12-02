@@ -60,7 +60,10 @@ namespace SharpRTSPtoWebRTC.Codecs
         }
 
         private readonly ILogger _log;
-        public const int DEFAULT_COMPLEXITY = 9; // the encoder's own
+        // 4, not the encoder's own 9: from 5 up CELT runs its pitch pre-filter and TF analysis, which cost 5 to 10 alike.
+        //  Of 1000 AAC streams on 8 cores, 9 left the transcoders behind and a third of the audio dropped; 4 spends
+        //  some 25% less on the encode, at a little of the sound of tonal content. 9 still to be had of OpusComplexity.
+        public const int DEFAULT_COMPLEXITY = 4;
         private int _channels = 1;
         private readonly int _complexity;
         private byte[] _byteBuffer;
