@@ -8,6 +8,11 @@
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
     <SpaProxyServerUrl>https://localhost:57741</SpaProxyServerUrl>
 	<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <!-- Of a method of a loop, optimized at once, not of tier 0 first: the AAC decoder, the resampler and the Opus encoder are
+         all loops, and of viewers connecting, of new methods compiled all the while, the runtime put off their tier 1 - of
+         200 cameras each viewer's first seconds of audio were transcoded of tier 0 and dropped, 30,000 frames. Of the
+         transcoding steady, the same: of tier 1 it had no profile to gain of. -->
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
   </PropertyGroup>
 
   <ItemGroup>
