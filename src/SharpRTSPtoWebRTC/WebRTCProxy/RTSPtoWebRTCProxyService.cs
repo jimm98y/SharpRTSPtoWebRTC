@@ -134,6 +134,9 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         // of the Opus the AAC is transcoded to, 0 to 10 - "OpusComplexity": of less, less of a processor and of its sound
         private const string CONFIG_KEY_OPUS_COMPLEXITY = "OpusComplexity";
         private readonly int _opusComplexity;
+        // of the Opus the AAC is transcoded to, of each channel, bits a second (6000 to 256000) - "OpusBitrate"
+        private const string CONFIG_KEY_OPUS_BITRATE = "OpusBitrate";
+        private readonly int _opusBitrate;
         // "TransportFeedback": whether the viewers' connections negotiate transport-wide congestion control. Off by default:
         //  a camera's stream is forwarded as it is, so nothing adapts to the estimate it gives, and of each viewer it costs 20
         //  feedback packets a second and 4 bytes of each packet sent
@@ -189,6 +192,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             _pendingWait = TimeSpan.FromSeconds(double.TryParse(config[CONFIG_KEY_PENDING_WAIT], NumberStyles.Float, CultureInfo.InvariantCulture, out double pw) && pw >= 0 ? pw : DEFAULT_PENDING_WAIT_SECONDS);
             _transportFeedback = bool.TryParse(config[CONFIG_KEY_TRANSPORT_FEEDBACK], out bool tf) && tf;
             _opusComplexity = int.TryParse(config[CONFIG_KEY_OPUS_COMPLEXITY], out int oc) && oc >= 0 && oc <= 10 ? oc : Codecs.OpusAudioEncoder.DEFAULT_COMPLEXITY;
+            _opusBitrate = int.TryParse(config[CONFIG_KEY_OPUS_BITRATE], out int ob) && ob >= 6000 && ob <= 256000 ? ob : Codecs.OpusAudioEncoder.DEFAULT_BITRATE;
 
             _stunServers = config.GetSection(CONFIG_KEY_STUN_SERVERS).GetChildren().Select(s => s.Value).Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
             _turnServers = config.GetSection(CONFIG_KEY_TURN_SERVERS).GetChildren()
@@ -826,7 +830,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 // of the URL its credentials taken out: the message is logged, and of a server of developer pages, shown
                 throw new Exception($"Failed to connect to RTSP server {Redact(url)}.");
             }
-            return new RTSPtoWebRTCProxy(_logger, client, videoType, videoName, videoStream, audioType, audioName, audioStream) { OpusComplexity = _opusComplexity };
+            return new RTSPtoWebRTCProxy(_logger, client, videoType, videoName, videoStream, audioType, audioName, audioStream) { OpusComplexity = _opusComplexity, OpusBitrate = _opusBitrate };
         }
 
         /// <summary>

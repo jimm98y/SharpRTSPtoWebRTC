@@ -64,16 +64,22 @@ namespace SharpRTSPtoWebRTC.Codecs
         //  Of 1000 AAC streams on 8 cores, 9 left the transcoders behind and a third of the audio dropped; 4 spends
         //  some 25% less on the encode, at a little of the sound of tonal content. 9 still to be had of OpusComplexity.
         public const int DEFAULT_COMPLEXITY = 4;
+        // of each channel, 32 kbit/s, as Chrome sends its Opus: of the encoder's own, of 20 ms of mono some 51 kbit/s, of the
+        //  pulses of the bands so many more that of 1000 streams its encoding was 12% more, for little of a camera's sound
+        public const int DEFAULT_BITRATE = 32000;
         private int _channels = 1;
         private readonly int _complexity;
+        private readonly int _bitrate;
         private byte[] _byteBuffer;
 
         private IOpusEncoder _opusEncoder;
 
-        public OpusAudioEncoder(int channels, ILogger log = null, int complexity = DEFAULT_COMPLEXITY)
+        /// <param name="bitrate">Of each channel, of bits a second.</param>
+        public OpusAudioEncoder(int channels, ILogger log = null, int complexity = DEFAULT_COMPLEXITY, int bitrate = DEFAULT_BITRATE)
         {
             _channels = channels;
             _complexity = complexity;
+            _bitrate = bitrate;
             _log = log ?? NullLogger.Instance;
         }
 
@@ -89,9 +95,15 @@ namespace SharpRTSPtoWebRTC.Codecs
         {
             if (_opusEncoder == null)
             {
-                _opusEncoder = OpusCodecFactory.CreateEncoder(SAMPLE_RATE, _channels, OpusApplication.OPUS_APPLICATION_AUDIO);
+                // Concentus's own, not OpusCodecFactory's: the factory takes a libopus it finds on the machine instead - a
+                //  native library of whatever build and version, loaded of the server's process. Not of the factory's
+                //  AttemptToUseNativeLibrary either, which is of the whole process, of the application's own use of it too
+#pragma warning disable CS0618 // obsolete only to point to the factory
+                _opusEncoder = new Concentus.Structs.OpusEncoder(SAMPLE_RATE, _channels, OpusApplication.OPUS_APPLICATION_AUDIO);
+#pragma warning restore CS0618
                 _opusEncoder.ForceMode = OpusMode.MODE_CELT_ONLY;
                 _opusEncoder.Complexity = _complexity;
+                _opusEncoder.Bitrate = _bitrate * _channels;
                 _byteBuffer = new byte[MAX_PACKET_SIZE];
             }
 

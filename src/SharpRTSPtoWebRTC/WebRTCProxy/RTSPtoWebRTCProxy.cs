@@ -701,6 +701,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         private Decoder _aacDecoder = null;
         private OpusAudioEncoder _opusEncoder = null;
         internal int OpusComplexity = OpusAudioEncoder.DEFAULT_COMPLEXITY;
+        internal int OpusBitrate = OpusAudioEncoder.DEFAULT_BITRATE;
         private IResampler _pcmResampler = null;
         private readonly PcmSampleBuffer _samples = new PcmSampleBuffer();
         private OpusClockScaler _opusClock = null;
@@ -721,16 +722,14 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         //  frames rather than to queue them for ever. 100 AAC frames is roughly two seconds.
         private const int MAX_QUEUED_AUDIO_FRAMES = 100;
 
-        // The frames waiting for transcoding, drained in order by one of the transcoders' threads at a time:
-        //  a stream has no thread of its own, so 200 streams are not 200 threads.
+        // The frames waiting for transcoding, of the queue of the one transcoder's thread the stream is of: a stream has no
+        //  thread of its own, so 200 streams are not 200 threads, and of one thread its frames are transcoded in their order.
         //  Of each RTP packet, its frames in one buffer of the pool, each after its length of 2 bytes, returned once transcoded:
         //  of 1000 streams, not 50,000 arrays a second.
         //  A pool of their own, of buckets under a lock: rented of the RTSP read loops and returned of the transcoders' threads,
         //  the shared pool's of each thread and core missed, and allocated.
         private static readonly ArrayPool<byte> AudioBuffers = ArrayPool<byte>.Create(1 << 17, 1024);
-        private readonly ConcurrentQueue<(byte[] Frames, int Length, uint RtpTimestamp)> _audioQueue = new ConcurrentQueue<(byte[], int, uint)>();
-        private int _audioQueued = 0;      // the queue's count
-        private int _audioDraining = 0;    // 1 while a thread drains the queue
+        private int _audioQueued = 0;      // the frames of the stream queued
         private readonly Transcoders _transcoder = Transcoders.Next();
         private volatile bool _audioStopped = false;
         // the frames dropped since the last warning, and when it was: of a stall each frame is dropped, and a warning of
@@ -744,20 +743,39 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         //  frames of each a work item of the pool, the pool's queue held the ICE consent of every viewer behind them for
         //  30 s and every viewer was closed. Of a server behind, the frames wait here, then drop; of normal priority, as
         //  below it, of a machine busy, they were dropped of 4 of each 5.
+        //  Of an event it sleeps on, woken only asleep - not of a BlockingCollection, whose semaphore spun before it slept: of
+        //  a thread woken of each frame, of 200 streams a fifth of the transcoders' CPU was the spinning.
         private sealed class Transcoders
         {
             private static readonly Transcoders[] Threads = Create();
             private static int _next;
-            private readonly BlockingCollection<RTSPtoWebRTCProxy> _streams = new BlockingCollection<RTSPtoWebRTCProxy>();
+            private readonly ConcurrentQueue<(RTSPtoWebRTCProxy Stream, byte[] Frames, int Length, uint RtpTimestamp)> _frames =
+                new ConcurrentQueue<(RTSPtoWebRTCProxy, byte[], int, uint)>();
+            private readonly AutoResetEvent _wake = new AutoResetEvent(false);
+            private int _sleeping;
 
             private Transcoders()
             {
-                new Thread(() =>
+                new Thread(Run) { IsBackground = true, Name = "AAC to Opus" }.Start();
+            }
+
+            private void Run()
+            {
+                while (true)
                 {
-                    foreach (RTSPtoWebRTCProxy stream in _streams.GetConsumingEnumerable())
-                        stream.DrainAudioQueue();
-                })
-                { IsBackground = true, Name = "AAC to Opus" }.Start();
+                    if (_frames.IsEmpty)
+                    {
+                        // asleep before the queue is looked at again, as Add queues before it looks: a frame queued meanwhile
+                        //  is seen here, or its Add sees this asleep and wakes it
+                        Volatile.Write(ref _sleeping, 1);
+                        Interlocked.MemoryBarrier();
+                        if (_frames.IsEmpty)
+                            _wake.WaitOne();
+                        Volatile.Write(ref _sleeping, 0);
+                    }
+                    while (_frames.TryDequeue(out var item))
+                        item.Stream.Transcode(item.Frames, item.Length, item.RtpTimestamp);
+                }
             }
 
             private static Transcoders[] Create()
@@ -770,7 +788,12 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
 
             public static Transcoders Next() => Threads[(Interlocked.Increment(ref _next) & int.MaxValue) % Threads.Length];
 
-            public void Add(RTSPtoWebRTCProxy stream) => _streams.Add(stream);
+            public void Add(RTSPtoWebRTCProxy stream, byte[] frames, int length, uint rtpTimestamp)
+            {
+                _frames.Enqueue((stream, frames, length, rtpTimestamp));
+                if (Interlocked.Exchange(ref _sleeping, 0) == 1)
+                    _wake.Set();
+            }
         }
 
         private void Client_ReceivedAudioData(SimpleDataEventArgs e)
@@ -806,9 +829,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                 return;
             }
 
-            _audioQueue.Enqueue((frames, length, e.RtpTimestamp));
-            if (Interlocked.CompareExchange(ref _audioDraining, 1, 0) == 0)
-                _transcoder.Add(this);
+            _transcoder.Add(this, frames, length, e.RtpTimestamp);
         }
 
         // the frames of one buffer of the pool, each after its length (little endian, of 2 bytes); null of none. Of the list the
@@ -852,34 +873,23 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             length += 2 + frame.Length;
         }
 
-        private void DrainAudioQueue()
+        // of its transcoder's thread: the frames of one RTP packet, transcoded and sent, their buffer returned
+        private void Transcode(byte[] frames, int length, uint rtpTimestamp)
         {
-            while (true)
+            Interlocked.Decrement(ref _audioQueued);
+            try
             {
-                while (!_audioStopped && _audioQueue.TryDequeue(out var item))
-                {
-                    Interlocked.Decrement(ref _audioQueued);
-                    try
-                    {
-                        TranscodeAndSend(item.Frames, item.Length, item.RtpTimestamp);
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "AAC to Opus transcoding stopped unexpectedly.");
-                        _audioStopped = true;
-                    }
-                    finally
-                    {
-                        AudioBuffers.Return(item.Frames);
-                    }
-                }
-
-                Volatile.Write(ref _audioDraining, 0);
-
-                // a frame queued after the last dequeue but before the flag was cleared found the flag set,
-                //  so nothing was scheduled for it: drain it here, unless it was handed on again already
-                if (_audioStopped || _audioQueue.IsEmpty || Interlocked.CompareExchange(ref _audioDraining, 1, 0) != 0)
-                    return;
+                if (!_audioStopped)
+                    TranscodeAndSend(frames, length, rtpTimestamp);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "AAC to Opus transcoding stopped unexpectedly.");
+                _audioStopped = true;
+            }
+            finally
+            {
+                AudioBuffers.Return(frames);
             }
         }
 
@@ -984,7 +994,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                         _pcmResampler = ResamplerFactory.CreateResampler(_decodedChannels, _decodedFrequency, SampleFrequency.SAMPLE_FREQUENCY_48000.GetFrequency(), quality);
                     }
 
-                    _opusEncoder = new OpusAudioEncoder(_decodedChannels, _logger, OpusComplexity);
+                    _opusEncoder = new OpusAudioEncoder(_decodedChannels, _logger, OpusComplexity, OpusBitrate);
                 }
 
                 // convert to signed short PCM: of a mono source the left channel alone
