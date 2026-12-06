@@ -14,6 +14,11 @@
 		<!-- the metrics' Meter, of .NET's own of the others -->
 		<PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.15" />
 	</ItemGroup>
+	<ItemGroup>
+		<!-- Concentus of no allocations per frame and SIMD on .NET 7+ (https://github.com/jimm98y/concentus): its Concentus.dll
+		     takes the place of the original Concentus's -->
+		<PackageReference Include="Jimm98y.Concentus" Version="2.2.3" />
+	</ItemGroup>
 
 	<ItemGroup>
 		<!-- Built from the SharpRealTimeStreaming checkout next to this one until a SharpRTSPClient with the codec configurations is published. -->
@@ -21,8 +26,6 @@
 		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWebRTC\SharpWebRTC.csproj" />
 		<!-- WHEP's fragments of trickle ICE, of its candidates and ICE restarts -->
 		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWHIP\SharpWHIP.csproj" />
-		<!-- Built from the concentus checkout next to this one (features/zero-allocations) until a Concentus that allocates nothing per frame is published. -->
-		<ProjectReference Include="..\..\..\concentus\CSharp\Concentus\Concentus.csproj" />
 		<!-- Built from the SharpJaad checkout next to this one until a SharpJaad.AAC of its SIMD is published. -->
 		<ProjectReference Include="..\..\..\SharpJaad\src\SharpJaad.AAC\SharpJaad.AAC.csproj" />
 	</ItemGroup>

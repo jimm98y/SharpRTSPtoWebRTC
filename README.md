@@ -121,4 +121,4 @@ Of .NET 10 and later, the proxy keeps the metrics of the meter `SharpRTSPtoWebRT
 - SharpWebRTC - WebRTC peer connection, of SharpICE (ICE, STUN, TURN) and SharpSRTP (DTLS-SRTP) https://github.com/jimm98y/SharpWebRTC
 - sipsorcery - WebRTC implementation in netstandard which this project was first built on https://github.com/sipsorcery-org/sipsorcery
 - SharpRTSP - RTSP client https://github.com/ngraziano/SharpRTSP
-- concentus - Opus codec implementation https://github.com/lostromb/concentus
+- concentus - Opus codec implementation https://github.com/lostromb/concentus, used as Jimm98y.Concentus, its fork of no allocations per frame and SIMD https://github.com/jimm98y/concentus
