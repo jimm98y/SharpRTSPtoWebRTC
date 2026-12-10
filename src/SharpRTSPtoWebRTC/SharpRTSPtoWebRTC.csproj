@@ -23,10 +23,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<!-- Built from the SharpRealTimeStreaming checkout next to this one until a SharpRTSPClient with the codec configurations is published. -->
-		<ProjectReference Include="..\..\..\SharpRealTimeStreaming\src\SharpRTSPClient\SharpRTSPClient.csproj" />
+		<PackageReference Include="SharpRTSPClient" Version="0.9.1" />
+		<!-- Built from the SharpWebRTC checkout next to this one until SharpWebRTC and SharpWHIP are published. -->
 		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWebRTC\SharpWebRTC.csproj" />
-		<!-- WHEP's fragments of trickle ICE, of its candidates and ICE restarts -->
+		<!-- WHEP signalling: trickle ICE fragments for candidates and ICE restarts -->
 		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWHIP\SharpWHIP.csproj" />
 	</ItemGroup>
 
