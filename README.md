@@ -78,7 +78,7 @@ _webRTCServer.Close(id, token, User?.Identity?.Name);
 Finally, for the WebRTC viewer you can refer to `src/rtsptowebrtc.client/src/CameraViewer.jsx`; any WHEP player plays the cameras too.
 
 ### WHEP
-The browser POSTs its offer as `application/sdp` to `api/whep/{camera}`, and of the 201, has the answer and the session's `Location`, to which it PATCHes its ICE candidates and which it DELETEs as it goes. The session's URL holds its token, a secret the server makes for the session: its candidates, ICE restarts and end are taken only of it, and - of a server of authentication - only of the user who made the session. Anything else is answered 404, as an unknown session is, so neither a guessed URL nor another user's session can be taken over. Of a connection that drops, the page restarts ICE of its session - a PATCH of its new ICE credentials, of `If-Match: *` - and the stream comes back of a new path, of the same session; of a restart that fails, it starts a new session.
+The player uses WHEP (RFC 9725): it POSTs its offer to `api/whep/{camera}` and gets back the answer and a session URL. It sends its ICE candidates to that URL with PATCH and ends the session with DELETE. The session URL contains a secret token, so nobody else can take over the session. When the connection drops, the player restarts ICE in the same session.
 
 ### Authentication
 The page and the API take HTTP Basic authentication of the users of `BasicAuthentication` in `appsettings.json`. Each user's password is best kept as a hash, which the server makes:
