@@ -24,10 +24,9 @@
 
 	<ItemGroup>
 		<PackageReference Include="SharpRTSPClient" Version="0.9.1" />
-		<!-- Built from the SharpWebRTC checkout next to this one until SharpWebRTC and SharpWHIP are published. -->
-		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWebRTC\SharpWebRTC.csproj" />
+		<PackageReference Include="SharpWebRTC" Version="0.0.1" />
 		<!-- WHEP signalling: trickle ICE fragments for candidates and ICE restarts -->
-		<ProjectReference Include="..\..\..\SharpWebRTC\src\SharpWHIP\SharpWHIP.csproj" />
+		<PackageReference Include="SharpWHIP" Version="0.0.1" />
 	</ItemGroup>
 
 	<!-- the public API: listed in PublicAPI.*.txt, and checked against the last release (doc/public-api.md) -->
