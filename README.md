@@ -20,14 +20,14 @@ This should be supported by the majority of web browsers as it is among the code
 ### H265
 Although most of the web browsers today support H265 video decoding, it does not mean H265 will also work in WebRTC. As of April 2025, H265 in WebRTC is supported in the latest releases of Safari. It is also supported in Chrome Canary 136+.
 
-### AV1
-Most modern web browsers support AV1 in WebRTC.
+### VP8
+VP8 is one of the two video codecs every WebRTC browser must support (RFC 7742), so it plays in all major web browsers. VP8 has no profiles to negotiate, so the stream is offered without any format parameters.
 
 ### VP9
 VP9 is supported in WebRTC by all major web browsers. The stream is offered with the profile the RTSP source signals (`profile-id` in its SDP, profile 0 when it gives none). Profile 0 plays everywhere; 10-bit profile 2 only where the browser can decode it, which is mostly Chrome.
 
-### VP8
-VP8 is one of the two video codecs every WebRTC browser must support (RFC 7742), so it plays in all major web browsers. VP8 has no profiles to negotiate, so the stream is offered without any format parameters.
+### AV1
+Most modern web browsers support AV1 in WebRTC.
 
 ## Samples
 ### RTSPtoWebRTCGateway
