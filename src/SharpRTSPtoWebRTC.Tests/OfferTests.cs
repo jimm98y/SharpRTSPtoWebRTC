@@ -137,6 +137,15 @@ namespace SharpRTSPtoWebRTC.Tests
         }
 
         [TestMethod]
+        public void VP8IsOfferedWithoutAnFmtp()
+        {
+            string sdp = Offer("VP8", null);
+
+            StringAssert.Contains(sdp, "a=rtpmap:96 VP8/90000");
+            Assert.IsFalse(sdp.Contains("a=fmtp:96"));
+        }
+
+        [TestMethod]
         [DataRow("H265")]
         [DataRow("AV1")]
         [DataRow("VP9")]

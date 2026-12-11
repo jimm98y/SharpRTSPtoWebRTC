@@ -1,18 +1,18 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>netstandard2.0;net481;net10.0;net11.0</TargetFrameworks>
+		<TargetFrameworks>netstandard2.0;net472;net10.0;net11.0</TargetFrameworks>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
-		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(TargetFramework)' != 'net11.0'">
-		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
 	</ItemGroup>
-	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'net481'">
+	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0' Or '$(TargetFramework)' == 'net472'">
 		<!-- the metrics' Meter, of .NET's own of the others -->
-		<PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.15" />
+		<PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.16" />
 	</ItemGroup>
 	<ItemGroup>
 		<!-- Concentus of no allocations per frame and SIMD on .NET 7+ (https://github.com/jimm98y/concentus): its Concentus.dll

@@ -49,7 +49,8 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
         H265 = 2,
         H266 = 3,
         AV1 = 4,
-        VP9 = 5
+        VP9 = 5,
+        VP8 = 6
     }
 
     public enum ProxyAudioCodecs
@@ -199,6 +200,9 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                     return new RtpFormat { PayloadType = VideoType, Name = "AV1", ClockRate = VideoClockRate, Parameters = GetVideoFormatParameters() };
                 else if (VideoCodecEnum == ProxyVideoCodecs.VP9)
                     return new RtpFormat { PayloadType = VideoType, Name = "VP9", ClockRate = VideoClockRate, Parameters = GetVideoFormatParameters() };
+                else if (VideoCodecEnum == ProxyVideoCodecs.VP8)
+                    // VP8 has no profiles to negotiate, so the offer has no fmtp
+                    return new RtpFormat { PayloadType = VideoType, Name = "VP8", ClockRate = VideoClockRate };
                 else
                     return null;
             }
@@ -282,7 +286,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
             VideoCodec = videoPayloadName;
 
             // The parameter sets are null where the SDP does not carry them; they are then picked
-            //  up from the stream. AV1 and VP9 have none to resend, and a configuration the client
+            //  up from the stream. AV1, VP9 and VP8 have none to resend, and a configuration the client
             //  could not read is null altogether.
             if (_videoStream is H264StreamConfigurationData h264)
             {
@@ -466,6 +470,10 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                     ret = ProxyVideoCodecs.VP9;
                     break;
 
+                case "VP8":
+                    ret = ProxyVideoCodecs.VP8;
+                    break;
+
                 default:
                     ret = ProxyVideoCodecs.Unknown;
                     break;
@@ -599,7 +607,7 @@ namespace SharpRTSPtoWebRTC.WebRTCProxy
                     _lastVideoMarkerBit = e.IsMarker ? 1 : 0;
                 }
                 // what a decoder needs is in the key frames themselves, so the packets go through as they came
-                else if (VideoCodecEnum == ProxyVideoCodecs.AV1 || VideoCodecEnum == ProxyVideoCodecs.VP9)
+                else if (VideoCodecEnum == ProxyVideoCodecs.AV1 || VideoCodecEnum == ProxyVideoCodecs.VP9 || VideoCodecEnum == ProxyVideoCodecs.VP8)
                 {
                     SendToViewers(msg, timestamp, e.IsMarker, true, false);
 
