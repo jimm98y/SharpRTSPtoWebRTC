@@ -6,7 +6,7 @@
 services:
   gateway:
     build: .
-    image: rtsptowebrtc
+    image: sharprtsptowebrtc
     restart: unless-stopped
     ports:
       - "8080:8080/tcp"     # the page and the WHEP API
@@ -26,7 +26,7 @@ services:
       # Cameras__0__Password: "password"
 
       # Users of the page and the API. Hash each password with:
-      #   docker run --rm rtsptowebrtc hash-password "the password"
+      #   docker run --rm sharprtsptowebrtc hash-password "the password"
       # and double every "$" of the hash ("$$"), as compose reads a single "$" as a variable.
       # BasicAuthentication__Users__viewer: "pbkdf2-sha256$$210000$$...$$..."
 

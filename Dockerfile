@@ -1,7 +1,7 @@
 # The RTSPtoWebRTC gateway (src/RTSPtoWebRTC.Server) with its web client.
 #
-#   docker build -t rtsptowebrtc .
-#   docker run -p 8080:8080 -p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp -e PublicIPv4=<host IP the browsers reach> rtsptowebrtc
+#   docker build -t sharprtsptowebrtc .
+#   docker run -p 8080:8080 -p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp -e PublicIPv4=<host IP the browsers reach> sharprtsptowebrtc
 #
 # See docker-compose.yml for the configuration.
 

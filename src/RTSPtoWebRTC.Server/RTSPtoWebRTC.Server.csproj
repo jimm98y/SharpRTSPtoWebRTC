@@ -24,6 +24,8 @@
     <DockerfileFile>..\..\Dockerfile</DockerfileFile>
     <DockerfileContext>..\..</DockerfileContext>
     <DockerfileFastModeStage>dev</DockerfileFastModeStage>
+    <!-- the image name, as on Docker Hub; Visual Studio tags its debug image sharprtsptowebrtc:dev -->
+    <DockerfileTag>sharprtsptowebrtc</DockerfileTag>
     <DockerfileRunArguments>-p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp</DockerfileRunArguments>
   </PropertyGroup>
 
