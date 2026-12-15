@@ -3,6 +3,7 @@ This is a bridge in between RTSP and WebRTC implemented in C#. It can take any H
 any video transcoding which makes it lightweight and portable. It does support audio transcoding from AAC to Opus, all implemented in C# for .NET Standard 2.0, .NET Framework 4.7.2, .NET 10 and .NET 11 without any native dependencies.
 
 [![NuGet version](https://img.shields.io/nuget/v/SharpRTSPtoWebRTC.svg?style=flat-square)](https://www.nuget.org/packages/SharpRTSPtoWebRTC)
+[![Docker image](https://img.shields.io/docker/v/jimm98y/sharprtsptowebrtc?label=docker&sort=semver&style=flat-square)](https://hub.docker.com/r/jimm98y/sharprtsptowebrtc)
 
 ## What can it do?
 - Re-stream H264/H265/AV1/VP9/VP8 RTSP from any source to the web browser
@@ -112,10 +113,11 @@ The relay runs inside the gateway, so there is no relay port range to forward, a
 Without users in `BasicAuthentication`, anyone can use the WHEP API. Add users, or put the API behind your own authentication, before exposing it to the Internet. The viewer limits (`MaxViewers`, `MaxPendingViewers`) and the audio settings (`OpusComplexity`, `OpusBitrate`) are also in `appsettings.json`.
 
 ### Docker
+The image is on Docker Hub as [jimm98y/sharprtsptowebrtc](https://hub.docker.com/r/jimm98y/sharprtsptowebrtc), for amd64 and arm64:
 ```
-docker compose up -d
+docker run -p 8080:8080 -p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp -e PublicIPv4=<host IP> jimm98y/sharprtsptowebrtc
 ```
-The image serves HTTP on port 8080, WebRTC on UDP 8189 and TURN on 3478. Set `PublicIPv4` to the host's address, as browsers can't reach the container's. `docker-compose.yml` shows the configuration. Rebuild with `docker compose build --pull` to pick up .NET and Ubuntu security fixes. Behind a reverse proxy in another container, trust it in `ForwardedHeaders` (`KnownProxies`, `KnownIPNetworks`).
+Or build it from this repository with `docker compose up -d`. The image serves HTTP on port 8080, WebRTC on UDP 8189 and TURN on 3478. Set `PublicIPv4` to the host's address, as browsers can't reach the container's. `docker-compose.yml` shows the configuration. Rebuild with `docker compose build --pull` to pick up .NET and Ubuntu security fixes. Behind a reverse proxy in another container, trust it in `ForwardedHeaders` (`KnownProxies`, `KnownIPNetworks`).
 
 ## Credits
 - SharpWebRTC - WebRTC peer connection, of SharpICE (ICE, STUN, TURN) and SharpSRTP (DTLS-SRTP) https://github.com/jimm98y/SharpWebRTC
