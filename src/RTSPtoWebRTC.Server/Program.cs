@@ -85,10 +85,12 @@ else
     app.Logger.LogWarning("No users in \"BasicAuthentication\": the API is open to anyone who can reach it.");
 }
 
-// The client's address of X-Forwarded-For, of a reverse proxy on the loopback alone (ASP.NET's default of known proxies;
-//  others are added to ForwardedHeadersOptions.KnownProxies): the viewers being set up are limited of each address, and
-//  behind a reverse proxy every client would otherwise be of its address, and share one limit.
-app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
+// The client's address from X-Forwarded-For, when the request comes from a trusted reverse proxy: the viewers being set
+//  up are limited per address, and behind a reverse proxy every client would otherwise have the proxy's address and share
+//  one limit. The loopback is trusted by default; "ForwardedHeaders" in appsettings.json sets the rest of the options, such
+//  as "KnownProxies" and "KnownIPNetworks" of a proxy in another container. Trust only what you control: a trusted address
+//  can claim any client.
+app.UseForwardedHeaders(ForwardedHeadersConfiguration.Read(builder.Configuration.GetSection(ForwardedHeadersConfiguration.Section), app.Logger));
 
 app.UseHttpsRedirection();
 
