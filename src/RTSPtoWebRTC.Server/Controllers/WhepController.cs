@@ -127,13 +127,13 @@ namespace RTSPtoWebRTC.Server.Controllers
             var camera = _cameras.FirstOrDefault(x => x.Name == resource);
             if (camera == null)
             {
-                _logger.LogError($"Camera {resource} does not exist.");
+                _logger.LogError($"Camera {LogText.Of(resource)} does not exist.");
                 throw new HttpSignalingException(404, $"Camera {resource} does not exist.");
             }
 
             // the session's id is the server's: of a client's, two of the same id were a 409 of no use to it
             string id = Guid.NewGuid().ToString("N");
-            _logger.LogDebug($"WHEP offer of {id} of camera {resource}.");
+            _logger.LogDebug($"WHEP offer of {id} of camera {LogText.Of(resource)}.");
             try
             {
                 var answer = await _webRTCServer.GetAnswerAsync(
@@ -154,30 +154,30 @@ namespace RTSPtoWebRTC.Server.Controllers
             }
             catch (ArgumentException ex)
             {
-                _logger.LogWarning(ex.Message);
+                _logger.LogWarning(LogText.Of(ex.Message));
                 throw new HttpSignalingException(400, ex.Message);
             }
             catch (TooManySessionsException ex)
             {
-                _logger.LogWarning(ex.Message);
+                _logger.LogWarning(LogText.Of(ex.Message));
                 throw new HttpSignalingException(503, ex.Message);
             }
             catch (TooManyPendingException ex)
             {
                 // of this client: it has as many viewers being set up as it may have
-                _logger.LogWarning(ex.Message);
+                _logger.LogWarning(LogText.Of(ex.Message));
                 throw new HttpSignalingException(429, ex.Message, TimeSpan.FromSeconds(1));
             }
             catch (ServerBusyException ex)
             {
                 // of all: as many being set up as may be, for as long as the request waited
-                _logger.LogWarning(ex.Message);
+                _logger.LogWarning(LogText.Of(ex.Message));
                 throw new HttpSignalingException(503, ex.Message, TimeSpan.FromSeconds(1));
             }
             catch (TimeoutException ex)
             {
                 // the camera did not set up a session in time
-                _logger.LogWarning(ex.Message);
+                _logger.LogWarning(LogText.Of(ex.Message));
                 throw new HttpSignalingException(504, ex.Message);
             }
         }
