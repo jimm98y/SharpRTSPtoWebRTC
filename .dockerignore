@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.vs/
+**/*.user
+.git/
+nugets/
+demo.gif
+src/SharpRTSPtoWebRTC.Tests/
+src/RTSPtoWebRTC.Server/appsettings.Development.json
