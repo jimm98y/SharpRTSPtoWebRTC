@@ -1,0 +1,43 @@
+# The RTSPtoWebRTC gateway in a container: `docker compose up -d`, then open http://<host>:8080
+# To pick up .NET and Ubuntu security fixes: `docker compose build --pull`, then `docker compose up -d` again.
+#
+# The configuration is the image's appsettings.json, overridden by environment variables (nested keys joined with "__",
+# array items by their index), or by your own appsettings.Production.json mounted into /app.
+services:
+  gateway:
+    build: .
+    image: rtsptowebrtc
+    restart: unless-stopped
+    ports:
+      - "8080:8080/tcp"     # the page and the WHEP API
+      - "8189:8189/udp"     # the WebRTC media of all viewers: keep the same port on both sides, it is the one advertised
+      - "3478:3478/udp"     # the built-in TURN server, for viewers that can't reach 8189 directly
+      - "3478:3478/tcp"
+    environment:
+      # The address browsers reach this host at. The container's own address is on Docker's internal network, which
+      # they can't reach: use the host's LAN address, or its public address when it's on the Internet.
+      PublicIPv4: "192.168.1.10"
+
+      # The cameras: the sample camera of appsettings.json; replace it with your own
+      Cameras__0__Name: "Strbske Pleso"
+      Cameras__0__Url: "rtsp://stream.strba.sk:1935/strba/VYHLAD_JAZERO.stream"
+      Cameras__0__Transport: "TCP"
+      # Cameras__0__UserName: "admin"
+      # Cameras__0__Password: "password"
+
+      # Users of the page and the API. Hash each password with:
+      #   docker run --rm rtsptowebrtc hash-password "the password"
+      # and double every "$" of the hash ("$$"), as compose reads a single "$" as a variable.
+      # BasicAuthentication__Users__viewer: "pbkdf2-sha256$$210000$$...$$..."
+
+      # The built-in TURN server is on by default; to turn it off, set this and remove its ports above
+      # Turn__Enabled: "false"
+
+      # Behind a reverse proxy in another container: its address or network, so that the gateway reads the viewers'
+      # addresses from X-Forwarded-For (it trusts only the loopback by default)
+      # ForwardedHeaders__KnownIPNetworks__0: "172.16.0.0/12"
+      # or one address: ForwardedHeaders__KnownProxies__0: "172.18.0.5"
+
+    # Or the whole configuration from a file:
+    # volumes:
+    #   - ./appsettings.Production.json:/app/appsettings.Production.json:ro

@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <PackageReference Include="MSTest" Version="4.5.3" />
+    <!-- the gateway's ASP.NET types, such as ForwardedHeadersOptions -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>

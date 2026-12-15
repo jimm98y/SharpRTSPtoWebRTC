@@ -111,6 +111,12 @@ The relay runs inside the gateway, so there is no relay port range to forward, a
 
 Without users in `BasicAuthentication`, anyone can use the WHEP API. Add users, or put the API behind your own authentication, before exposing it to the Internet. The viewer limits (`MaxViewers`, `MaxPendingViewers`) and the audio settings (`OpusComplexity`, `OpusBitrate`) are also in `appsettings.json`.
 
+### Docker
+```
+docker compose up -d
+```
+The image serves HTTP on port 8080, WebRTC on UDP 8189 and TURN on 3478. Set `PublicIPv4` to the host's address, as browsers can't reach the container's. `docker-compose.yml` shows the configuration. Rebuild with `docker compose build --pull` to pick up .NET and Ubuntu security fixes. Behind a reverse proxy in another container, trust it in `ForwardedHeaders` (`KnownProxies`, `KnownIPNetworks`).
+
 ## Credits
 - SharpWebRTC - WebRTC peer connection, of SharpICE (ICE, STUN, TURN) and SharpSRTP (DTLS-SRTP) https://github.com/jimm98y/SharpWebRTC
 - sipsorcery - WebRTC implementation in netstandard which this project was first built on https://github.com/sipsorcery-org/sipsorcery

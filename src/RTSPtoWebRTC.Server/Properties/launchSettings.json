@@ -31,6 +31,18 @@
         "ASPNETCORE_HOSTINGSTARTUPASSEMBLIES": "Microsoft.AspNetCore.SpaProxy"
       }
     },
+    "Container (Dockerfile)": {
+      "commandName": "Docker",
+      "launchBrowser": true,
+      "launchUrl": "{Scheme}://{ServiceHost}:{ServicePort}",
+      "environmentVariables": {
+        "ASPNETCORE_HTTP_PORTS": "8080",
+        "PublicIPv4": "127.0.0.1"
+      },
+      "httpPort": 8080,
+      "publishAllPorts": false,
+      "useSSL": false
+    },
     "IIS Express": {
       "commandName": "IISExpress",
       "launchBrowser": true,
