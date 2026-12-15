@@ -29,6 +29,28 @@
     <DockerfileRunArguments>-p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp</DockerfileRunArguments>
   </PropertyGroup>
 
+  <!-- The release image of the Dockerfile, of the version of Directory.Build.props - the one place of it - for its label
+       and its tags: the version, its major.minor and latest (a prerelease, such as 0.3.0-beta, of its own tag alone).
+         dotnet msbuild src/RTSPtoWebRTC.Server -t:DockerImage                       builds it, into the local images
+         dotnet msbuild src/RTSPtoWebRTC.Server -t:DockerImage -p:DockerPush=true    builds and pushes it to Docker Hub
+       Docker's buildx, and of a push "docker login", are needed; the .NET SDK builds nothing of the project. -->
+  <PropertyGroup>
+    <DockerImageName>jimm98y/sharprtsptowebrtc</DockerImageName>
+    <DockerImagePlatforms>linux/amd64,linux/arm64</DockerImagePlatforms>
+  </PropertyGroup>
+
+  <Target Name="DockerImage">
+    <PropertyGroup>
+      <_DockerMajorMinor>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+'))</_DockerMajorMinor>
+      <_DockerTags>-t $(DockerImageName):$(Version)</_DockerTags>
+      <_DockerTags Condition="!$(Version.Contains('-'))">$(_DockerTags) -t $(DockerImageName):$(_DockerMajorMinor) -t $(DockerImageName):latest</_DockerTags>
+      <_DockerOutput>--load</_DockerOutput>
+      <_DockerOutput Condition="'$(DockerPush)' == 'true'">--push</_DockerOutput>
+    </PropertyGroup>
+    <Message Importance="high" Text="Docker image $(DockerImageName) $(Version), of $(DockerImagePlatforms): $(_DockerOutput)" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.." Command="docker buildx build --pull --platform $(DockerImagePlatforms) --build-arg VERSION=$(Version) $(_DockerTags) $(_DockerOutput) ." />
+  </Target>
+
   <!-- Builds the client with npm through the JavaScript SDK. Pass -p:BuildClient=false to skip it: the Dockerfile builds
        the client in its own Node stage and copies its dist into wwwroot. -->
   <ItemGroup Condition="'$(BuildClient)' != 'false'">

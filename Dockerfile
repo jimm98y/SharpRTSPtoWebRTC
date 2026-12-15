@@ -3,7 +3,8 @@
 #   docker build -t sharprtsptowebrtc .
 #   docker run -p 8080:8080 -p 8189:8189/udp -p 3478:3478/udp -p 3478:3478/tcp -e PublicIPv4=<host IP the browsers reach> sharprtsptowebrtc
 #
-# See docker-compose.yml for the configuration.
+# See docker-compose.yml for the configuration. The release image, of the version of src/Directory.Build.props:
+#   dotnet msbuild src/RTSPtoWebRTC.Server -t:DockerImage [-p:DockerPush=true]
 
 # --- the runtime, without the app ---
 # Chiseled Ubuntu: the .NET runtime and its few libraries, with no shell or package manager, so most Linux vulnerabilities
@@ -60,6 +61,13 @@ RUN dotnet publish RTSPtoWebRTC.Server/RTSPtoWebRTC.Server.csproj -c $BUILD_CONF
 
 # --- the gateway ---
 FROM base AS final
+# the release's version, given by the DockerImage target of the server's project; dev of a build of its own
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="SharpRTSPtoWebRTC" \
+      org.opencontainers.image.description="An RTSP to WebRTC gateway in C#: H.264, H.265, AV1, VP9 and VP8 to the browser over WHEP, without transcoding the video" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.source="https://github.com/jimm98y/SharpRTSPtoWebRTC" \
+      org.opencontainers.image.licenses="MIT"
 COPY --from=server /app ./
 COPY --from=client /client/dist ./wwwroot/
 ENTRYPOINT ["dotnet", "RTSPtoWebRTC.Server.dll"]

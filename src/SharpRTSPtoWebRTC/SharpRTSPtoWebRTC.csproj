@@ -40,12 +40,7 @@
 		<!-- overloads with optional parameters are a style choice here, not a break -->
 		<NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
 		<EnablePackageValidation>true</EnablePackageValidation>
-		<PackageValidationBaselineVersion>0.1.6</PackageValidationBaselineVersion>
+		<PackageValidationBaselineVersion>0.2.0</PackageValidationBaselineVersion>
 	</PropertyGroup>
-
-	<ItemGroup>
-		<!-- net8.0 is no longer a target: of the last release's, its apps have netstandard2.0's -->
-		<PackageValidationBaselineFrameworkToIgnore Include="net8.0" />
-	</ItemGroup>
 
 </Project>
