@@ -10,7 +10,7 @@ the library:
   RS0016, until it is listed - an addition breaks no one - and a listed one that is gone fails the
   build with RS0017.
 - **Package validation.** The package being built is compared with the last release
-  (`PackageValidationBaselineVersion` in the project, 0.1.6 now), and every binary or source breaking
+  (`PackageValidationBaselineVersion` in the project, 0.2.0 now), and every binary or source breaking
   change fails the build with a CP error: a member added to an interface or an abstract class among
   them, which breaks whoever implements it, and a value of an enum changed. It also checks that the
   target frameworks agree: what netstandard2.0 offers, net472, net10.0 and net11.0 have to offer too.
@@ -55,9 +55,4 @@ rebuild and validates whatever binaries are already in `bin`.
 
 ## What is recorded now
 
-Against 0.1.6, `CompatibilitySuppressions.xml` records the move from SIPSorcery to SharpWebRTC: the
-members of SIPSorcery's types are gone - `RTSPtoWebRTCProxyService.GetOfferAsync` of
-`RTCSessionDescriptionInit`, `SetAnswer`, `AddIceCandidate`, `RTSPtoWebRTCProxy.AddPeerConnection` of
-`RTCPeerConnection`, `AudioFormat` and `VideoFormat` - and `RTSPtoWebRTCProxy.RemovePeerConnection`
-changed. It also records the values of `ProxyVideoCodecs` and `ProxyAudioCodecs`, renumbered so that
-`Unknown` is 0, the default of a codec not yet known: every other value of 0.1.6 is one more now.
+Nothing: the API is the same as 0.2.0's, so there is no `CompatibilitySuppressions.xml`.
